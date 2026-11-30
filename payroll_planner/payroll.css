@@ -154,3 +154,32 @@ table.ppl .addrow td{position:sticky;left:0}
 /* Title and plan on the first line; the buttons on the second */
 .bar{margin-bottom:10px}
 .bar.actions{margin-bottom:18px}
+
+/* ── Page header (shared look with the other planner) ─────────────────── */
+.phead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;padding:4px 0 18px;margin-bottom:18px;border-bottom:1px solid #e2e5ef}
+.ph-main{min-width:0;display:flex;flex-direction:column;gap:6px}
+.ph-eyebrow{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#C9972A}
+.ph-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+select.ph-sel{font-family:Georgia,serif;font-size:1.55rem;font-weight:700;color:#1a1a2e;border:1px solid transparent;background:transparent;padding:2px 30px 2px 6px;margin-left:-7px;border-radius:8px;max-width:520px;cursor:pointer;
+  appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239ca3af' stroke-width='1.8'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center}
+select.ph-sel:hover{background-color:#eef0f6}
+select.ph-sel:focus{outline:none;border-color:#C9972A;background-color:#fff}
+.ph-dirty{font-size:.74rem;font-weight:600;color:#a5720f;background:#fdf6e8;padding:3px 10px;border-radius:99px}
+.ph-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.82rem;color:#6b7280;min-height:30px}
+.ph-win{display:inline-flex;align-items:center;gap:8px}
+.ph-win label{color:#6b7280}
+select.ph-month{font-size:.84rem;font-weight:600;color:#1a1a2e;padding:5px 26px 5px 10px;border:1px solid #e2e5ef;border-radius:7px;background-color:#fff;max-width:none}
+select.ph-month:focus{outline:none;border-color:#C9972A}
+.ph-to{color:#6b7280}
+.ph-lock{font-size:.74rem;font-weight:700;color:#374151;background:#eef0f6;border:1px solid #d9dcea;padding:3px 10px;border-radius:99px}
+.ph-note{font-size:.8rem;color:#9ca3af}
+.ph-acts{display:flex;align-items:center;gap:10px}
+.seg{display:inline-flex;border:1.5px solid #d1d5db;border-radius:8px;overflow:hidden;background:#fff}
+.seg button{font-family:inherit;font-size:.82rem;font-weight:600;color:#374151;background:none;border:none;padding:7px 13px;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid #e2e5ef}
+.seg button:hover{background:#fdf6e8;color:#a5720f}
+.seg button:disabled{opacity:.45;cursor:not-allowed;background:none;color:#374151}
+.btn.ghost{border-color:transparent;background:none}
+.btn.ghost.danger{color:#b91c1c}
+.btn.ghost.danger:hover{background:#fef2f2;border-color:transparent}
+@media (max-width:700px){.ph-acts{width:100%;flex-wrap:wrap}select.ph-sel{font-size:1.25rem}}

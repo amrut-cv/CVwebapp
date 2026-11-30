@@ -133,21 +133,29 @@
   }
 
   /* ---------- html builders ---------- */
+  // Header: which plan on the left, the actions on the right. A locked plan only offers
+  // Save as, Unlock and New, so there are no greyed-out buttons.
   function topBar() {
-    var opts = '';
-    if (!st.meta.id) opts += '<option value="">' + esc(st.meta.name || '(unsaved plan)') + '</option>';
+    var opts = '', locked = !!st.meta.locked;
+    if (!st.meta.id) opts += '<option value="">' + esc(st.meta.name || 'Unsaved plan') + '</option>';
     st.list.forEach(function (s) {
-      opts += '<option value="' + s.id + '"' + (String(s.id) === String(st.meta.id) ? ' selected' : '') + '>' + (+s.locked ? '\uD83D\uDD12 ' : '') + esc(s.name) + '</option>';
+      opts += '<option value="' + s.id + '"' + (String(s.id) === String(st.meta.id) ? ' selected' : '') + '>' + esc(s.name) + (+s.locked && String(s.id) !== String(st.meta.id) ? '  ·  locked' : '') + '</option>';
     });
-    return '<div class="bar"><h1>Payroll <span>planner</span></h1>' +
-      '<select id="planSel" aria-label="Plan">' + opts + '</select></div>' +
-      '<div class="bar actions"><button class="btn primary" data-act="save">Save</button>' +
-      '<button class="btn" data-act="saveas">Save as</button>' +
-      '<button class="btn" data-act="rename">Rename</button>' +
-      '<button class="btn" data-act="lock">' + (st.meta.locked ? 'Unlock' : 'Lock') + '</button>' +
-      '<button class="btn" data-act="new">New blank</button>' +
-      '<button class="btn danger" data-act="delete">Delete</button>' +
-      '<span class="dirty" id="dirty" style="display:none">Unsaved changes</span></div>';
+    var meta = locked
+      ? '<span class="ph-lock">&#128274; Locked</span><span class="ph-note">Only the current month estimate and the Simulate box can change. Use Save as for an editable copy.</span>'
+      : (st.meta.id ? '<span class="ph-note">Lock the plan once it&#39;s agreed, so nobody changes it by accident.</span>' : '<span class="ph-note">Not saved yet.</span>');
+    return '<header class="phead"><div class="ph-main">' +
+      '<div class="ph-eyebrow">Payroll planner</div>' +
+      '<div class="ph-title"><select id="planSel" class="ph-sel" aria-label="Plan">' + opts + '</select>' +
+      '<span class="ph-dirty" id="dirty" style="display:none">Unsaved changes</span></div>' +
+      '<div class="ph-meta">' + meta + '</div></div>' +
+      '<div class="ph-acts">' +
+      (locked ? '<button class="btn primary" data-act="saveas">Save as</button>' +
+                '<div class="seg"><button data-act="lock">Unlock</button><button data-act="new">New</button></div>'
+              : '<button class="btn primary" data-act="save">Save</button>' +
+                '<div class="seg"><button data-act="saveas">Save as</button><button data-act="rename">Rename</button><button data-act="lock">&#128274; Lock</button><button data-act="new">New</button></div>' +
+                '<button class="btn ghost danger" data-act="delete" title="Delete this plan">Delete</button>') +
+      '</div></header>';
   }
 
   function field(id, label, path, unit, value, tipText) {
@@ -282,10 +290,20 @@
     return h + '</div>';
   }
 
+  // A native select is as wide as its longest option; size the header one to the chosen name.
+  function fitSelect(el) {
+    if (!el || !el.options.length) return;
+    var c = fitSelect.ctx || (fitSelect.ctx = document.createElement('canvas').getContext('2d'));
+    var cs = getComputedStyle(el), o = el.options[el.selectedIndex];
+    c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    el.style.width = Math.ceil(c.measureText(o ? o.text : '').width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 6) + 'px';
+  }
+
   function buildAll() {
-    root.innerHTML = topBar() + (st.meta.locked ? lockBanner() : '') + incomePanel() + scalePanel() + simPanel() + peoplePanel();
+    root.innerHTML = topBar() + incomePanel() + scalePanel() + simPanel() + peoplePanel();
     if (st.meta.locked) applyLock();
     paint();
+    fitSelect(root.querySelector('.ph-sel'));
     setDirty(st.dirty);
   }
 

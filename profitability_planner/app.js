@@ -369,28 +369,31 @@
       vrow('Collection (total + GST &minus; TDS)', 'inv.collection', 'k', 'bold');
   }
 
+  // Header: which scenario and its six-month window on the left, the actions on the right.
   function topBar() {
     var opts = '';
-    if (!st.meta.id) opts += '<option value="">' + esc(st.meta.name || '(unsaved scenario)') + '</option>';
+    if (!st.meta.id) opts += '<option value="">' + esc(st.meta.name || 'Unsaved scenario') + '</option>';
     st.list.forEach(function (s) {
-      var w = String(s.id) === String(st.meta.id) ? windowLabel(st.data.months[0]) : windowLabel(s.start);
-      opts += '<option value="' + s.id + '"' + (String(s.id) === String(st.meta.id) ? ' selected' : '') + '>' + esc(s.name) + (w ? ' · ' + w : '') + '</option>';
+      var on = String(s.id) === String(st.meta.id);
+      // The open scenario shows just its name (its window is right below); the others show theirs
+      opts += '<option value="' + s.id + '"' + (on ? ' selected' : '') + '>' + esc(s.name) + (!on && s.start ? '  ·  ' + windowLabel(s.start) : '') + '</option>';
     });
     var cur = st.data.months[0], now = thisMonthKey(), starts = [];
     for (var k = -6; k <= 12; k++) starts.push(addMonths(now, k));
     if (starts.indexOf(cur) < 0) starts.unshift(cur);
-    var startSel = '<span class="startbar"><label class="startlbl" for="startSel">Six months starting</label><select id="startSel" aria-label="Start month">' +
+    return '<header class="phead"><div class="ph-main">' +
+      '<div class="ph-eyebrow">Profitability planner</div>' +
+      '<div class="ph-title"><select id="scSel" class="ph-sel" aria-label="Scenario">' + opts + '</select>' +
+      '<span class="ph-dirty" id="dirty" style="display:none">Unsaved changes</span></div>' +
+      '<div class="ph-meta"><span class="ph-win"><label for="startSel">Six months from</label>' +
+      '<select id="startSel" class="ph-month" aria-label="Start month">' +
       starts.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + monthLong(m) + '</option>'; }).join('') +
-      '</select><span class="runs">to ' + monthLong(st.data.months[WINDOW - 1]) + '</span>' +
-      tip('Each scenario runs six months from its start month. Changing it keeps every amount with its calendar month: months before the new start drop off and new months start empty. Remember to update the opening cash for the new first month.') + '</span>';
-    return '<div class="bar"><h1>Profitability <span>planner</span></h1>' +
-      '<select id="scSel" aria-label="Scenario">' + opts + '</select>' + startSel + '</div>' +
-      '<div class="bar actions"><button class="btn primary" data-act="save">Save</button>' +
-      '<button class="btn" data-act="saveas">Save as</button>' +
-      '<button class="btn" data-act="rename">Rename</button>' +
-      '<button class="btn" data-act="new">New blank</button>' +
-      '<button class="btn danger" data-act="delete">Delete</button>' +
-      '<span class="dirty" id="dirty" style="display:none">Unsaved changes</span></div>';
+      '</select><span class="ph-to">to ' + monthLong(st.data.months[WINDOW - 1]) + '</span>' +
+      tip('Each scenario runs six months from its start month. Changing it keeps every amount with its calendar month: months before the new start drop off and new months start empty. Remember to update the opening cash for the new first month.') +
+      '</span></div></div>' +
+      '<div class="ph-acts"><button class="btn primary" data-act="save">Save</button>' +
+      '<div class="seg"><button data-act="saveas">Save as</button><button data-act="rename">Rename</button><button data-act="new">New</button></div>' +
+      '<button class="btn ghost danger" data-act="delete" title="Delete this scenario">Delete</button></div></header>';
   }
 
   function overviewPanel() {
@@ -548,6 +551,15 @@
     }).join('') + '</div>';
   }
 
+  // A native select is as wide as its longest option; size the header one to the chosen name.
+  function fitSelect(el) {
+    if (!el || !el.options.length) return;
+    var c = fitSelect.ctx || (fitSelect.ctx = document.createElement('canvas').getContext('2d'));
+    var cs = getComputedStyle(el), o = el.options[el.selectedIndex];
+    c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    el.style.width = Math.ceil(c.measureText(o ? o.text : '').width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 6) + 'px';
+  }
+
   function buildAll() {
     root.innerHTML = topBar() + tabsBar() +
       '<div class="panel" data-panel="overview">' + overviewPanel() + '</div>' +
@@ -556,6 +568,7 @@
       '<div class="panel" data-panel="expenses">' + expensesPanel() + '</div>';
     showTab(st.tab);
     paint();
+    fitSelect(root.querySelector('.ph-sel'));
     setDirty(st.dirty);
   }
 
