@@ -182,30 +182,44 @@
       '<p class="status" id="curStatus">' + status + '</p><p class="status" id="curPct"></p>' + stale + '</div>';
   }
 
+  var POOL_COLOR = { 1: '#1a1a2e', 2: '#0F6E56', 3: '#B4482F' };
+
   function simPanel() {
     var s = st.data.settings;
     return '<div class="card"><h2>Simulate a month' + tip(TIPS.sim) + '</h2>' +
-      '<div class="hint">Change the revenue to see the pool payouts and the company totals. Each person&#39;s pay below uses the current month estimate.</div>' +
-      '<div class="simrow"><label for="rev">If revenue is</label>&#8377; ' +
-      '<input type="text" id="rev" inputmode="decimal" data-path="settings.revenue" data-unit="lakh" value="' + esc(lakh(s.revenue)) + '">' +
-      '<span class="unit">lakh</span>' + tip(TIPS.revenue) +
-      '<input type="range" id="revr" data-path="settings.revenue" data-unit="rs" aria-label="Revenue"></div>' +
-      '<div class="cards" id="cards"></div><p class="status" id="status"></p></div>';
+      '<div class="hint">Try a revenue figure to see how much of each pool is paid and what the company keeps. Nothing here is saved, and the People table keeps using the current month estimate.</div>' +
+      '<div class="simrow"><label for="rev">If revenue is</label><span class="money">&#8377;<input type="text" id="rev" inputmode="decimal" data-path="settings.revenue" data-unit="lakh" value="' + esc(lakh(s.revenue)) + '"><span class="unit">lakh</span></span>' +
+      tip(TIPS.revenue) + '<input type="range" id="revr" data-path="settings.revenue" data-unit="rs" aria-label="Revenue"></div>' +
+      '<div class="seclabel">Pools</div><div class="pools" id="pools"></div>' +
+      '<div class="seclabel">Company</div><div class="cards three" id="cards"></div></div>';
   }
 
+  // Thresholds R0 to R3 read left to right as a ladder; each shows the suggested value and how
+  // it is worked out. Overhead and the company's share sit apart as the assumptions behind them.
+  var RUNGS = [
+    { k: 'r0', label: 'R0', what: 'Pool 1 starts', sub: 'Variable pay begins' },
+    { k: 'r1', label: 'R1', what: 'Pool 1 full', sub: 'Pool 2 starts' },
+    { k: 'r2', label: 'R2', what: 'Pool 2 full', sub: 'Pool 3 starts' },
+    { k: 'r3', label: 'R3', what: 'Pool 3 full', sub: 'Everyone at 100%' }
+  ];
   function scalePanel() {
     var s = st.data.settings;
+    var rungs = RUNGS.map(function (g, i) {
+      return '<div class="rung" style="--pc:' + POOL_COLOR[Math.min(3, Math.max(1, i))] + '">' +
+        '<label for="' + g.k + '"><span class="rk">' + g.label + '</span><span class="rw">' + g.what + '</span>' + tip(TIPS[g.k]) + '</label>' +
+        '<div class="rs">' + g.sub + '</div>' +
+        '<span class="money">&#8377;<input type="text" id="' + g.k + '" inputmode="decimal" data-path="settings.' + g.k + '" data-unit="lakh" value="' + esc(lakh(s[g.k])) + '"><span class="unit">lakh</span></span>' +
+        '<div class="sg" id="sg-' + g.k + '"></div></div>';
+    }).join('<div class="rarrow" aria-hidden="true">&rarr;</div>');
     return '<div class="card"><h2>Payout scale' + tip(TIPS.scale) + '</h2>' +
-      '<div class="hint">Pool 1 is paid first: 0% at or below R0, rising to 100% at R1. Pool 2 starts only once Pool 1 is full: 0% at R1, rising to 100% at R2. Pool 3 starts only once Pool 2 is full: 0% at R2, rising to 100% at R3. Each person\'s variable target in a pool is paid at that pool\'s percentage.</div>' +
-      '<div class="grid4">' +
-      field('r0', 'R0, variable pay starts (₹ lakh)', 'settings.r0', 'lakh', lakh(s.r0), TIPS.r0) +
-      field('r1', 'R1, Pool 1 full (₹ lakh)', 'settings.r1', 'lakh', lakh(s.r1), TIPS.r1) +
-      field('r2', 'R2, Pool 2 full (₹ lakh)', 'settings.r2', 'lakh', lakh(s.r2), TIPS.r2) +
-      field('r3', 'R3, Pool 3 full (₹ lakh)', 'settings.r3', 'lakh', lakh(s.r3), TIPS.r3) +
-      field('ovh', 'Overhead (₹ lakh a month)', 'settings.overhead', 'lakh', lakh(s.overhead), TIPS.overhead) +
-      field('keep', 'Company keeps (% of surplus)', 'settings.keepPct', 'n', String(s.keepPct), TIPS.keep) +
+      '<div class="hint">Four revenue thresholds, in &#8377; lakh a month. Each pool rises from 0% to 100% between two of them, and a pool only starts once the one before it is full.</div>' +
+      '<div class="seclabel row"><span>Revenue thresholds</span><button class="btn small" data-act="usesuggest">Use all suggested</button></div>' +
+      '<div class="ladder">' + rungs + '</div>' +
+      '<div class="seclabel">Assumptions behind the suggestions</div>' +
+      '<div class="assume">' +
+      '<div class="as"><label for="ovh">Overhead' + tip(TIPS.overhead) + '</label><span class="money">&#8377;<input type="text" id="ovh" inputmode="decimal" data-path="settings.overhead" data-unit="lakh" value="' + esc(lakh(s.overhead)) + '"><span class="unit">lakh a month</span></span></div>' +
+      '<div class="as"><label for="keep">Company keeps' + tip(TIPS.keep) + '</label><span class="money"><input type="text" id="keep" inputmode="decimal" data-path="settings.keepPct" data-unit="n" value="' + esc(String(s.keepPct)) + '"><span class="unit">% of revenue above R0</span></span></div>' +
       '</div>' +
-      '<div class="suggest"><span id="suggestTxt"></span><button class="btn" data-act="usesuggest">Use suggested R0 to R3</button></div>' +
       '<div id="scaleWarn"></div><div class="chart" id="chart"></div></div>';
   }
 
@@ -291,8 +305,8 @@
   }
 
   /* ---------- painting ---------- */
-  function card(cls, label, value, sub, tipText) {
-    return '<div class="mc ' + cls + '"><div class="l">' + label + tip(tipText) + '</div><div class="v">' + value + '</div><div class="s">' + sub + '</div></div>';
+  function card(cls, label, value, sub, tipText, exact) {
+    return '<div class="mc ' + cls + '"><div class="l">' + label + tip(tipText) + '</div><div class="v"' + (exact ? ' title="' + esc(exact) + '"' : '') + '>' + value + '</div><div class="s">' + sub + '</div></div>';
   }
 
   function paint() {
@@ -322,41 +336,47 @@
       sl.min = lo; sl.max = hi; sl.step = 10000; sl.value = rev;
     }
 
+    var pools = root.querySelector('#pools');
+    if (pools) {
+      var bounds = { 1: ['R0', s.r0, 'R1', s.r1], 2: ['R1', s.r1, 'R2', s.r2], 3: ['R2', s.r2, 'R3', s.r3] };
+      pools.innerHTML = [1, 2, 3].map(function (k) {
+        var pct = r['payout' + k], n = r.pools[k].count, bd = bounds[k];
+        var state = !n ? 'Nobody has a Pool ' + k + ' target' :
+          pct >= 1 ? 'Paid in full' :
+          rev <= num(bd[1]) ? 'Starts at ' + bd[0] + ' (' + rupeeL(bd[1]) + ')' :
+          'Full at ' + bd[2] + ' (' + rupeeL(bd[3]) + ')';
+        return '<div class="pool' + (n ? '' : ' off') + '" style="--pc:' + POOL_COLOR[k] + '">' +
+          '<div class="ph"><span class="pn">Pool ' + k + '</span>' + tip(TIPS['payout' + k]) + '<span class="pp">' + n + (n === 1 ? ' person' : ' people') + '</span></div>' +
+          '<div class="pv">' + Math.round(pct * 100) + '%</div>' +
+          '<div class="pbar"><i style="width:' + (pct * 100).toFixed(1) + '%"></i></div>' +
+          '<div class="ps">' + state + (n ? ' &middot; ' + rupeeL(r.pools[k].earned) + ' of ' + rupeeL(r.pools[k].variable) : '') + '</div></div>';
+      }).join('');
+    }
+
     var cards = root.querySelector('#cards');
     if (cards) {
-      var n1 = r.pools[1].count, n2 = r.pools[2].count, n3 = r.pools[3].count;
       cards.innerHTML =
-        card('', 'Pool 1 payout', Math.round(r.payout1 * 100) + '%', n1 + (n1 === 1 ? ' person' : ' people') + ', paid first', TIPS.payout1) +
-        card('', 'Pool 2 payout', Math.round(r.payout2 * 100) + '%', n2 + (n2 === 1 ? ' person' : ' people') + ', paid after Pool 1', TIPS.payout2) +
-        card('', 'Pool 3 payout', Math.round(r.payout3 * 100) + '%', n3 + (n3 === 1 ? ' person' : ' people') + ', paid after Pool 2', TIPS.payout3) +
-        card('', 'Variable paid', inr(r.total.earned), 'of ' + inr(r.total.variable) + ' at 100%', TIPS.varpaid) +
-        card('', 'Total payroll', inr(r.total.cv), 'fixed ' + inr(r.total.fixed) + (r.total.client > 0 ? ', plus ' + inr(r.total.client) + ' paid by clients' : ''), TIPS.payroll) +
-        card(r.profit < 0 ? 'bad' : 'good', 'Profit after payroll', inr(r.profit), 'revenue − payroll − ' + rupeeL(s.overhead) + ' overhead', TIPS.profit);
+        card('', 'Variable paid', rupeeL(r.total.earned), 'of ' + rupeeL(r.total.variable) + ' at full payout', TIPS.varpaid, inr(r.total.earned)) +
+        card('', 'Total payroll', rupeeL(r.total.cv), 'fixed ' + rupeeL(r.total.fixed) + ' + variable ' + rupeeL(r.total.earned) + (r.total.client > 0 ? '<br>plus ' + rupeeL(r.total.client) + ' paid by clients' : ''), TIPS.payroll, inr(r.total.cv)) +
+        card(r.profit < 0 ? 'bad' : 'good', 'Profit after payroll', rupeeL(r.profit), 'revenue &minus; payroll &minus; ' + rupeeL(s.overhead) + ' overhead', TIPS.profit, inr(r.profit));
     }
 
-    var status = root.querySelector('#status');
-    if (status) {
-      var parts = [];
-      if (rev <= num(s.r0)) parts.push('Revenue is at or below R0 (' + rupeeL(s.r0) + '), so no variable pay is earned.');
-      else {
-        if (r.pools[1].count) parts.push(r.payout1 >= 1 ? 'Pool 1 is paid in full.' : 'Pool 1 is ' + Math.round(r.payout1 * 100) + '% of the way to full at R1 (' + rupeeL(s.r1) + ').');
-        if (r.pools[2].count) parts.push(rev <= num(s.r1) ? 'Pool 2 has not started. It starts once Pool 1 is full at R1.' :
-          (r.payout2 >= 1 ? 'Pool 2 is paid in full.' : 'Pool 2 is ' + Math.round(r.payout2 * 100) + '% of the way to full at R2 (' + rupeeL(s.r2) + ').'));
-        if (r.pools[3].count) parts.push(rev <= num(s.r2) ? 'Pool 3 has not started. It starts once Pool 2 is full at R2.' :
-          (r.payout3 >= 1 ? 'Pool 3 is paid in full.' : 'Pool 3 is ' + Math.round(r.payout3 * 100) + '% of the way to full at R3 (' + rupeeL(s.r3) + ').'));
-        if (!parts.length) parts.push('Add variable targets to see what the scale pays.');
-      }
-      status.textContent = parts.join(' ');
-    }
-
-    var sug = root.querySelector('#suggestTxt');
-    if (sug) {
-      var kp = Math.round(num(s.keepPct));
-      sug.innerHTML = 'Suggested: R0 <strong>' + rupeeL(r.suggested.r0) + '</strong> = fixed payroll ' + rupeeL(r.total.fixed) + ' + overhead ' + rupeeL(s.overhead) +
-        '. R1 <strong>' + rupeeL(r.suggested.r1) + '</strong> = R0 + Pool 1 targets ' + rupeeL(r.pools[1].variable) + ' ÷ (1 − ' + kp + '%).' +
-        ' R2 <strong>' + rupeeL(r.suggested.r2) + '</strong> = R1 + Pool 2 targets ' + rupeeL(r.pools[2].variable) + ' ÷ (1 − ' + kp + '%).' +
-        ' R3 <strong>' + rupeeL(r.suggested.r3) + '</strong> = R2 + Pool 3 targets ' + rupeeL(r.pools[3].variable) + ' ÷ (1 − ' + kp + '%).';
-    }
+    // Suggested threshold under each rung, amber when the current value is below it
+    var kp = Math.round(num(s.keepPct)), sh = 100 - kp;
+    var why = {
+      r0: 'fixed ' + rupeeL(r.total.fixed) + ' + overhead ' + rupeeL(s.overhead),
+      r1: 'R0 + Pool 1 targets ' + rupeeL(r.pools[1].variable) + ' &divide; ' + sh + '%',
+      r2: 'R1 + Pool 2 targets ' + rupeeL(r.pools[2].variable) + ' &divide; ' + sh + '%',
+      r3: 'R2 + Pool 3 targets ' + rupeeL(r.pools[3].variable) + ' &divide; ' + sh + '%'
+    };
+    RUNGS.forEach(function (g) {
+      var el = root.querySelector('#sg-' + g.k);
+      if (!el) return;
+      var sv = r.suggested[g.k], cur = num(s[g.k]);
+      var same = Math.abs(sv - cur) < 5000;
+      el.className = 'sg' + (same ? ' ok' : (cur < sv ? ' low' : ''));
+      el.innerHTML = (same ? '&#10003; Matches suggested' : 'Suggested <b>' + rupeeL(sv) + '</b>') + '<span class="why">= ' + why[g.k] + '</span>';
+    });
 
     var warn = root.querySelector('#scaleWarn');
     if (warn) {
@@ -387,7 +407,7 @@
     var span = Math.max(top - r0, 100000);
     var xmin = Math.max(0, Math.min(r0 - span * 0.25, rev - span * 0.1));
     var xmax = Math.max(top + span * 0.25, rev + span * 0.1);
-    var L = 46, R = 18, T = 30, B = 52, W = 640, H = 232;
+    var L = 46, R = 18, T = 34, B = 56, W = 1000, H = 280;
     var pw = W - L - R, ph = H - T - B;
     function X(v) { return L + (v - xmin) / (xmax - xmin) * pw; }
     function Y(p) { return T + (1 - p) * ph; }
@@ -401,7 +421,7 @@
     var out = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Payout percentage by revenue for each pool">';
     [0, 0.5, 1].forEach(function (p) {
       out += '<line x1="' + L + '" y1="' + Y(p) + '" x2="' + (W - R) + '" y2="' + Y(p) + '" stroke="#e5e7ef" stroke-width="1"/>' +
-        '<text x="' + (L - 8) + '" y="' + (Y(p) + 4) + '" font-size="11" fill="#6b7280" text-anchor="end">' + Math.round(p * 100) + '%</text>';
+        '<text x="' + (L - 8) + '" y="' + (Y(p) + 4) + '" font-size="12" fill="#6b7280" text-anchor="end">' + Math.round(p * 100) + '%</text>';
     });
     if (has1) out += poly(r0, r1, '#1a1a2e', false);
     if (has2) out += poly(r1, r2, '#0F6E56', true);
@@ -409,20 +429,20 @@
     [['R0', r0, 19], ['R1', r1, 32], ['R2', r2, 19]].concat(has3 ? [['R3', r3, 32]] : []).forEach(function (m) {
       if (m[1] < xmin || m[1] > xmax) return;
       out += '<line x1="' + X(m[1]) + '" y1="' + Y(0) + '" x2="' + X(m[1]) + '" y2="' + (Y(0) + 5) + '" stroke="#6b7280" stroke-width="1"/>' +
-        '<text x="' + X(m[1]) + '" y="' + (Y(0) + m[2]) + '" font-size="11" fill="#4b5563" text-anchor="middle">' + m[0] + ' ' + rupeeL(m[1]) + '</text>';
+        '<text x="' + X(m[1]) + '" y="' + (Y(0) + m[2]) + '" font-size="12" fill="#4b5563" text-anchor="middle">' + m[0] + ' ' + rupeeL(m[1]) + '</text>';
     });
     var mx = X(rev);
-    var label = rupeeL(rev) + (has1 ? ': Pool 1 ' + Math.round(r.payout1 * 100) + '%' : '') + (has2 ? (has1 ? ', ' : ': ') + 'Pool 2 ' + Math.round(r.payout2 * 100) + '%' : '') + (has3 ? (has1 || has2 ? ', ' : ': ') + 'Pool 3 ' + Math.round(r.payout3 * 100) + '%' : '');
-    var anchor = mx > W - 170 ? 'end' : (mx < L + 170 ? 'start' : 'middle');
+    var label = 'Simulated ' + rupeeL(rev) + (has1 ? ': Pool 1 ' + Math.round(r.payout1 * 100) + '%' : '') + (has2 ? (has1 ? ', ' : ': ') + 'Pool 2 ' + Math.round(r.payout2 * 100) + '%' : '') + (has3 ? (has1 || has2 ? ', ' : ': ') + 'Pool 3 ' + Math.round(r.payout3 * 100) + '%' : '');
+    var anchor = mx > W - 230 ? 'end' : (mx < L + 230 ? 'start' : 'middle');
     out += '<line x1="' + mx + '" y1="' + Y(1) + '" x2="' + mx + '" y2="' + Y(0) + '" stroke="#C9972A" stroke-width="1.5" stroke-dasharray="4 3"/>';
     if (has1) out += '<circle cx="' + mx + '" cy="' + Y(r.payout1) + '" r="5" fill="#1a1a2e" stroke="#ffffff" stroke-width="1.5"/>';
     if (has2) out += '<circle cx="' + mx + '" cy="' + Y(r.payout2) + '" r="4" fill="#0F6E56" stroke="#ffffff" stroke-width="1.5"/>';
     if (has3) out += '<circle cx="' + mx + '" cy="' + Y(r.payout3) + '" r="3.5" fill="#B4482F" stroke="#ffffff" stroke-width="1.5"/>';
     out += '<text x="' + mx + '" y="' + (T - 12) + '" font-size="12" font-weight="600" fill="#1a1a2e" text-anchor="' + anchor + '">' + label + '</text>';
     var lx = L;
-    if (has1) { out += '<line x1="' + lx + '" y1="' + (H - 8) + '" x2="' + (lx + 22) + '" y2="' + (H - 8) + '" stroke="#1a1a2e" stroke-width="2.5"/><text x="' + (lx + 28) + '" y="' + (H - 4) + '" font-size="11" fill="#4b5563">Pool 1, paid first</text>'; lx += 150; }
-    if (has2) { out += '<line x1="' + lx + '" y1="' + (H - 8) + '" x2="' + (lx + 22) + '" y2="' + (H - 8) + '" stroke="#0F6E56" stroke-width="2.5" stroke-dasharray="7 4"/><text x="' + (lx + 28) + '" y="' + (H - 4) + '" font-size="11" fill="#4b5563">Pool 2, paid after Pool 1</text>'; lx += 180; }
-    if (has3) out += '<line x1="' + lx + '" y1="' + (H - 8) + '" x2="' + (lx + 22) + '" y2="' + (H - 8) + '" stroke="#B4482F" stroke-width="2.5" stroke-dasharray="2 4"/><text x="' + (lx + 28) + '" y="' + (H - 4) + '" font-size="11" fill="#4b5563">Pool 3, paid after Pool 2</text>';
+    if (has1) { out += '<line x1="' + lx + '" y1="' + (H - 8) + '" x2="' + (lx + 22) + '" y2="' + (H - 8) + '" stroke="#1a1a2e" stroke-width="2.5"/><text x="' + (lx + 28) + '" y="' + (H - 4) + '" font-size="12" fill="#4b5563">Pool 1, paid first</text>'; lx += 160; }
+    if (has2) { out += '<line x1="' + lx + '" y1="' + (H - 8) + '" x2="' + (lx + 22) + '" y2="' + (H - 8) + '" stroke="#0F6E56" stroke-width="2.5" stroke-dasharray="7 4"/><text x="' + (lx + 28) + '" y="' + (H - 4) + '" font-size="12" fill="#4b5563">Pool 2, paid after Pool 1</text>'; lx += 200; }
+    if (has3) out += '<line x1="' + lx + '" y1="' + (H - 8) + '" x2="' + (lx + 22) + '" y2="' + (H - 8) + '" stroke="#B4482F" stroke-width="2.5" stroke-dasharray="2 4"/><text x="' + (lx + 28) + '" y="' + (H - 4) + '" font-size="12" fill="#4b5563">Pool 3, paid after Pool 2</text>';
     el.innerHTML = out + '</svg>';
   }
 

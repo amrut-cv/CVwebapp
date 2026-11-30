@@ -112,3 +112,42 @@ table.ppl input.txt.email::placeholder{color:#b4b9c8}
 table.ppl select.kind{width:auto;max-width:96px;font-size:.72rem;padding:2px 4px;border:1px solid transparent;background:#f4f5fa;color:#6b7280;border-radius:5px}
 table.ppl .lblrow{gap:4px}
 table.ppl .addrow td{position:sticky;left:0}
+
+/* ── Payout scale and Simulate ─────────────────────────────────────────── */
+.seclabel{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:#6b7280;font-weight:700;margin:16px 0 8px}
+.seclabel.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.money{display:inline-flex;align-items:center;gap:4px;color:#6b7280;font-size:.85rem}
+.money input{width:84px;padding:7px 9px;border:1px solid transparent;border-radius:7px;background:#f4f5fa;text-align:right;font-size:1rem;font-weight:600;color:#1a1a2e;font-variant-numeric:tabular-nums}
+.money input:hover{border-color:#cfd4e4}
+.money input:focus{outline:none;background:#fff;border-color:#C9972A}
+.money .unit{font-size:.78rem;color:#6b7280}
+
+.ladder{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;gap:6px;align-items:stretch}
+.rung{border:1px solid #e2e5ef;border-top:3px solid var(--pc);border-radius:9px;padding:10px 12px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.rung label{display:flex;align-items:baseline;gap:6px;font-size:.84rem;color:#1a1a2e;font-weight:600}
+.rung .rk{font-size:.72rem;font-weight:700;color:#fff;background:var(--pc);border-radius:4px;padding:1px 6px}
+.rung .rs{font-size:.74rem;color:#6b7280;margin-top:-4px}
+.rarrow{align-self:center;color:#b4b9c8;font-size:1rem}
+.sg{font-size:.74rem;color:#4b5563;line-height:1.4}
+.sg b{color:#1a1a2e}
+.sg .why{display:block;color:#9ca3af;font-size:.7rem}
+.sg.low{color:#92400e}.sg.low b{color:#92400e}
+.sg.ok{color:#15803d}
+.assume{display:flex;gap:28px;flex-wrap:wrap}
+.as label{display:block;font-size:.78rem;color:#4b5563;font-weight:600;margin-bottom:4px}
+.chart{margin-top:14px;max-width:980px}
+
+.simrow{background:#f6f7fb}
+.simrow .money input{width:90px;background:#fff;border-color:#e2e5ef}
+.pools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pool{border:1px solid #e2e5ef;border-radius:9px;padding:11px 14px;min-width:0}
+.pool.off{opacity:.55}
+.pool .ph{display:flex;align-items:center;font-size:.8rem;color:#4b5563}
+.pool .pn{font-weight:700;color:var(--pc)}
+.pool .pp{margin-left:auto;font-size:.72rem;color:#9ca3af}
+.pool .pv{font-size:1.5rem;font-weight:700;margin:4px 0 6px;font-variant-numeric:tabular-nums;color:#1a1a2e}
+.pbar{height:6px;border-radius:99px;background:#eef0f6;overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--pc);border-radius:99px}
+.pool .ps{font-size:.74rem;color:#6b7280;margin-top:7px;line-height:1.4}
+.cards.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:900px){.ladder{grid-template-columns:1fr 1fr}.rarrow{display:none}.pools,.cards.three{grid-template-columns:1fr}}
