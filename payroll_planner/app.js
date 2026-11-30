@@ -140,8 +140,8 @@
       opts += '<option value="' + s.id + '"' + (String(s.id) === String(st.meta.id) ? ' selected' : '') + '>' + (+s.locked ? '\uD83D\uDD12 ' : '') + esc(s.name) + '</option>';
     });
     return '<div class="bar"><h1>Payroll <span>planner</span></h1>' +
-      '<select id="planSel" aria-label="Plan">' + opts + '</select>' +
-      '<button class="btn primary" data-act="save">Save</button>' +
+      '<select id="planSel" aria-label="Plan">' + opts + '</select></div>' +
+      '<div class="bar actions"><button class="btn primary" data-act="save">Save</button>' +
       '<button class="btn" data-act="saveas">Save as</button>' +
       '<button class="btn" data-act="rename">Rename</button>' +
       '<button class="btn" data-act="lock">' + (st.meta.locked ? 'Unlock' : 'Lock') + '</button>' +

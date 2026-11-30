@@ -151,3 +151,6 @@ table.ppl .addrow td{position:sticky;left:0}
 .pool .ps{font-size:.74rem;color:#6b7280;margin-top:7px;line-height:1.4}
 .cards.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:900px){.ladder{grid-template-columns:1fr 1fr}.rarrow{display:none}.pools,.cards.three{grid-template-columns:1fr}}
+/* Title and plan on the first line; the buttons on the second */
+.bar{margin-bottom:10px}
+.bar.actions{margin-bottom:18px}

@@ -379,18 +379,18 @@
     var cur = st.data.months[0], now = thisMonthKey(), starts = [];
     for (var k = -6; k <= 12; k++) starts.push(addMonths(now, k));
     if (starts.indexOf(cur) < 0) starts.unshift(cur);
-    var startSel = '<div class="startbar"><label class="startlbl" for="startSel">Six months starting</label><select id="startSel" aria-label="Start month">' +
+    var startSel = '<span class="startbar"><label class="startlbl" for="startSel">Six months starting</label><select id="startSel" aria-label="Start month">' +
       starts.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + monthLong(m) + '</option>'; }).join('') +
       '</select><span class="runs">to ' + monthLong(st.data.months[WINDOW - 1]) + '</span>' +
-      tip('Each scenario runs six months from its start month. Changing it keeps every amount with its calendar month: months before the new start drop off and new months start empty. Remember to update the opening cash for the new first month.') + '</div>';
+      tip('Each scenario runs six months from its start month. Changing it keeps every amount with its calendar month: months before the new start drop off and new months start empty. Remember to update the opening cash for the new first month.') + '</span>';
     return '<div class="bar"><h1>Profitability <span>planner</span></h1>' +
-      '<select id="scSel" aria-label="Scenario">' + opts + '</select>' +
-      '<button class="btn primary" data-act="save">Save</button>' +
+      '<select id="scSel" aria-label="Scenario">' + opts + '</select>' + startSel + '</div>' +
+      '<div class="bar actions"><button class="btn primary" data-act="save">Save</button>' +
       '<button class="btn" data-act="saveas">Save as</button>' +
       '<button class="btn" data-act="rename">Rename</button>' +
       '<button class="btn" data-act="new">New blank</button>' +
       '<button class="btn danger" data-act="delete">Delete</button>' +
-      '<span class="dirty" id="dirty" style="display:none">Unsaved changes</span></div>' + startSel;
+      '<span class="dirty" id="dirty" style="display:none">Unsaved changes</span></div>';
   }
 
   function overviewPanel() {
