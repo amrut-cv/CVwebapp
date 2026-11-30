@@ -9,7 +9,7 @@
   var GROUPS = ['Leaders', 'Managers', 'ICs'];
   var GLABEL = { Leaders: 'Leaders', Managers: 'Managers', ICs: 'Individual contributors' };
 
-  var st = { meta: { id: null, name: '' }, data: null, list: [], tab: 'overview', dirty: false, compare: null, r: null, plans: {}, planList: null, planAccess: true, planErr: '' };
+  var st = { clients: [], clientsOpen: false, meta: { id: null, name: '' }, data: null, list: [], tab: 'overview', dirty: false, compare: null, r: null, plans: {}, planList: null, planAccess: true, planErr: '' };
 
   /* ---------- helpers ---------- */
   function esc(s) {
@@ -50,12 +50,40 @@
   }
 
   /* ---------- scenario data ---------- */
+  // Every scenario runs six months from its start month.
+  var WINDOW = 6;
+  function addMonths(key, k) {
+    var p = String(key).split('-'), t = (+p[0]) * 12 + (+p[1] - 1) + k;
+    return Math.floor(t / 12) + '-' + pad(t % 12 + 1);
+  }
+  function monthsFrom(start) { var a = []; for (var i = 0; i < WINDOW; i++) a.push(addMonths(start, i)); return a; }
+  function thisMonthKey() { var n = new Date(); return n.getFullYear() + '-' + pad(n.getMonth() + 1); }
+  function windowLabel(start) {
+    if (!start) return '';
+    var end = addMonths(start, WINDOW - 1);
+    return monthLabel(start, true) + ' – ' + monthLabel(end, true);
+  }
+
+  // Move the window to a new start month. Amounts stay with their calendar month, months that
+  // fall out of the window are dropped and new months start empty. The first month's GST is
+  // the output GST of the month before, so it is carried over when that month was in the window.
+  function setStart(start) {
+    var d = st.data, old = d.months, next = monthsFrom(start);
+    function remap(arr, fill) { return next.map(function (k) { var i = old.indexOf(k); return i >= 0 ? arr[i] : fill; }); }
+    var prevIdx = old.indexOf(addMonths(start, -1));
+    if (prevIdx >= 0) d.settings.priorMonthGst = Math.round(C.compute(effective(d)).inv.gst[prevIdx]);
+    ['invoices', 'salaries', 'rent', 'consultants', 'expenses'].forEach(function (k) {
+      d[k].forEach(function (row) { row.amounts = remap(row.amounts, 0); });
+    });
+    d.gstOverride = remap(d.gstOverride, null);
+    d.buffer = remap(d.buffer, 0);
+    d.months = next;
+    setDirty(true);
+    buildAll();
+  }
+
   function blank() {
-    var months = [], y = 2026, m = 10;
-    for (var i = 0; i < 6; i++) {
-      months.push(y + '-' + pad(m + 1));
-      m++; if (m > 11) { m = 0; y++; }
-    }
+    var months = monthsFrom(thisMonthKey());
     return {
       version: 1, months: months, opening: 0,
       settings: { gstInputCredit: 0, priorMonthGst: 0 },
@@ -66,7 +94,7 @@
   function normalize(d) {
     var b = blank();
     d = d || {};
-    d.months = (d.months && d.months.length) ? d.months : b.months;
+    d.months = (d.months && d.months.length) ? monthsFrom(d.months[0]) : b.months;
     var n = d.months.length;
     d.opening = num(d.opening);
     d.settings = d.settings || {};
@@ -255,6 +283,83 @@
       MODE_OPTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
   }
 
+  /* ---------- clients ---------- */
+  function activeClients() { return st.clients.filter(function (c) { return !c.archived; }); }
+  function clientFor(inv) {
+    var byId = inv.clientId && st.clients.filter(function (c) { return c.id === inv.clientId; })[0];
+    if (byId) return byId;
+    var nm = String(inv.client || '').trim().toLowerCase();
+    return nm ? st.clients.filter(function (c) { return c.name.toLowerCase() === nm; })[0] : null;
+  }
+  function clientPicker(i, inv) {
+    var c = clientFor(inv), named = inv.client && inv.client !== 'New client';
+    var h = '<select class="client' + (!c && named ? ' unlisted' : '') + '" data-client="' + i + '" aria-label="Client"' +
+      (!c && named ? ' title="Not in the client list. Pick a client, or choose + New client to add it."' : '') + '>';
+    if (!c) h += '<option value="" selected>' + (named ? esc(inv.client) : 'Pick a client…') + '</option>';
+    activeClients().forEach(function (x) { h += '<option value="' + x.id + '"' + (c && c.id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; });
+    if (c && c.archived) h += '<option value="' + c.id + '" selected>' + esc(c.name) + ' (removed)</option>';
+    return h + '<option value="new">+ New client…</option></select>';
+  }
+  // Shared by every scenario and saved straight away, so it isn't part of Save.
+  function clientsCard() {
+    var list = activeClients();
+    var h = '<details class="card clients"' + (st.clientsOpen ? ' open' : '') + '><summary><span class="ct">Clients</span><span class="cnt">' + list.length + '</span>' +
+      '<span class="csub">Shared by every scenario. Changes here save straight away.</span></summary><div class="clist">';
+    list.forEach(function (c) {
+      h += '<div class="crow"><input class="txt" data-cl-name="' + c.id + '" value="' + esc(c.name) + '" aria-label="Client name">' +
+        '<select class="mode ' + (c.mode === 'export' ? 'export' : 'india') + '" data-cl-mode="' + c.id + '" aria-label="Usual invoice type">' +
+        MODE_OPTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === c.mode ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+        '<button class="xbtn" data-cl-del="' + c.id + '" title="Remove from the list" aria-label="Remove client">&times;</button></div>';
+    });
+    if (!list.length) h += '<p class="hint">No clients yet. Add the first one below.</p>';
+    h += '<div class="crow add"><input class="txt" id="newClient" placeholder="New client name" aria-label="New client name">' +
+      '<select class="mode india" id="newClientMode" aria-label="Usual invoice type">' + MODE_OPTS.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' +
+      '<button class="btn small" data-act="addclient">Add</button></div></div></details>';
+    return h;
+  }
+  function clientCall(body) {
+    return post(body).then(function (j) { st.clients = j.clients || []; return j; });
+  }
+  function addClient(name, mode) {
+    return clientCall({ action: 'client_add', name: name, mode: mode }).then(function () {
+      return st.clients.filter(function (c) { return c.name.toLowerCase() === name.toLowerCase(); })[0];
+    });
+  }
+  function pickClient(i, c) {
+    var inv = st.data.invoices[i];
+    inv.clientId = c.id; inv.client = c.name; inv.mode = c.mode;
+    setDirty(true); buildAll();
+  }
+  // Invoice rows keep the client's current name, so a rename shows up in every scenario
+  function syncClientNames(d) {
+    d.invoices.forEach(function (inv) { var c = clientFor(inv); if (c) { inv.clientId = c.id; inv.client = c.name; } });
+  }
+  function onClientChange(t) {
+    if (t.hasAttribute('data-client')) {
+      var i = +t.getAttribute('data-client');
+      if (t.value === 'new') {
+        var nm = window.prompt('New client name');
+        if (!nm || !nm.trim()) { buildAll(); return true; }
+        addClient(nm.trim(), st.data.invoices[i].mode).then(function (c) { if (c) pickClient(i, c); })
+          .catch(function (e) { window.alert(e.message); buildAll(); });
+      } else if (t.value) {
+        var c = st.clients.filter(function (x) { return String(x.id) === t.value; })[0];
+        if (c) pickClient(i, c);
+      }
+      return true;
+    }
+    var id = t.getAttribute('data-cl-name') || t.getAttribute('data-cl-mode');
+    if (id) {
+      var row = t.closest('.crow');
+      var name = row.querySelector('[data-cl-name]').value.trim(), mode = row.querySelector('[data-cl-mode]').value;
+      clientCall({ action: 'client_update', id: +id, name: name, mode: mode }).then(function () { syncClientNames(st.data); buildAll(); })
+        .catch(function (e) { window.alert(e.message); buildAll(); });
+      return true;
+    }
+    if (t.id === 'newClientMode') { t.className = 'mode ' + (t.value === 'export' ? 'export' : 'india'); return true; }
+    return false;
+  }
+
   function invSummary() {
     return grp('Invoicing: raised this month', GTIPS.invoicing) +
       vrow('Total invoices (ex-GST)', 'inv.exGst') +
@@ -268,8 +373,16 @@
     var opts = '';
     if (!st.meta.id) opts += '<option value="">' + esc(st.meta.name || '(unsaved scenario)') + '</option>';
     st.list.forEach(function (s) {
-      opts += '<option value="' + s.id + '"' + (String(s.id) === String(st.meta.id) ? ' selected' : '') + '>' + esc(s.name) + '</option>';
+      var w = String(s.id) === String(st.meta.id) ? windowLabel(st.data.months[0]) : windowLabel(s.start);
+      opts += '<option value="' + s.id + '"' + (String(s.id) === String(st.meta.id) ? ' selected' : '') + '>' + esc(s.name) + (w ? ' · ' + w : '') + '</option>';
     });
+    var cur = st.data.months[0], now = thisMonthKey(), starts = [];
+    for (var k = -6; k <= 12; k++) starts.push(addMonths(now, k));
+    if (starts.indexOf(cur) < 0) starts.unshift(cur);
+    var startSel = '<div class="startbar"><label class="startlbl" for="startSel">Six months starting</label><select id="startSel" aria-label="Start month">' +
+      starts.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + monthLong(m) + '</option>'; }).join('') +
+      '</select><span class="runs">to ' + monthLong(st.data.months[WINDOW - 1]) + '</span>' +
+      tip('Each scenario runs six months from its start month. Changing it keeps every amount with its calendar month: months before the new start drop off and new months start empty. Remember to update the opening cash for the new first month.') + '</div>';
     return '<div class="bar"><h1>Profitability <span>planner</span></h1>' +
       '<select id="scSel" aria-label="Scenario">' + opts + '</select>' +
       '<button class="btn primary" data-act="save">Save</button>' +
@@ -277,7 +390,7 @@
       '<button class="btn" data-act="rename">Rename</button>' +
       '<button class="btn" data-act="new">New blank</button>' +
       '<button class="btn danger" data-act="delete">Delete</button>' +
-      '<span class="dirty" id="dirty" style="display:none">Unsaved changes</span></div>';
+      '<span class="dirty" id="dirty" style="display:none">Unsaved changes</span></div>' + startSel;
   }
 
   function overviewPanel() {
@@ -327,16 +440,17 @@
   // line up exactly. Each client's invoice type sits on the same line as the name.
   function invoicesPanel() {
     var d = st.data, h = '';
+    h += clientsCard();
     h += '<div class="card"><h2>Invoices' + tip('One row per client. Enter the amount you will invoice each month, before GST. The totals underneath update as you type.') + '</h2>' +
       '<div class="hint">Amounts are ex-GST, in &#8377; thousands. Pick India (18% GST, 10% TDS) or Export (no GST, no TDS) for each client. The planner assumes each client pays in the month you invoice them.</div>' +
       '<div class="wrap"><table class="g inv">' +
       head('<div class="lblrow"><span class="grow">Client</span><span class="modehead">Invoice type</span><span class="xsp"></span></div>');
     d.invoices.forEach(function (inv, i) {
       var p = 'invoices.' + i;
-      h += '<tr><td><div class="lblrow">' + txt(p + '.client', inv.client) + modeSelect(p + '.mode', inv.mode) + delBtn(p) + '</div></td>' +
+      h += '<tr><td><div class="lblrow">' + clientPicker(i, inv) + modeSelect(p + '.mode', inv.mode) + delBtn(p) + '</div></td>' +
         cellsK(p + '.amounts', inv.amounts) + '</tr>';
     });
-    h += addRow('invoices', 'Add client or pipeline deal') + invSummary() + '</table></div></div>';
+    h += addRow('invoices', 'Add invoice row') + invSummary() + '</table></div></div>';
     return h;
   }
   function payrollControl(pr) {
@@ -518,14 +632,17 @@
     var a = st.r, b = C.compute(effective(st.compare.data)), m = st.data.months;
     function row(label, arr, cls) {
       return '<tr class="' + (cls || '') + '"><td>' + esc(label) + '</td>' + arr.map(function (v) {
+        if (v == null) return '<td class="dim" title="Outside that scenario\'s window">&mdash;</td>';
         return '<td class="' + (v < 0 ? 'neg' : '') + '">' + fmtK(v) + '</td>';
       }).join('') + '</tr>';
     }
-    var diff = a.closing.map(function (v, i) { return v - b.closing[i]; });
+    // Scenarios can start in different months, so line them up by calendar month
+    var bClose = m.map(function (k) { var i = b.months.indexOf(k); return i >= 0 ? b.closing[i] : null; });
+    var diff = a.closing.map(function (v, i) { return bClose[i] == null ? null : v - bClose[i]; });
     var an = a.firstNegative >= 0 ? monthLong(m[a.firstNegative]) : 'none in window';
-    var bn = b.firstNegative >= 0 ? monthLong(m[b.firstNegative]) : 'none in window';
+    var bn = b.firstNegative >= 0 ? monthLong(b.months[b.firstNegative]) : 'none in its window';
     var h = '<div class="wrap"><table class="g"><tr><th>Closing cash</th>' + m.map(function (k, i) { return '<th>' + monthLabel(k, i === 0) + '</th>'; }).join('') + '</tr>' +
-      row(st.meta.name || 'This scenario', a.closing) + row(st.compare.name, b.closing) + row('Difference', diff, 'bold') + '</table></div>' +
+      row(st.meta.name || 'This scenario', a.closing) + row(st.compare.name + ' (' + windowLabel(b.months[0]) + ')', bClose) + row('Difference', diff, 'bold') + '</table></div>' +
       '<div class="note">Cash goes negative: ' + esc(st.meta.name || 'this scenario') + ' &mdash; ' + an + '; ' + esc(st.compare.name) + ' &mdash; ' + bn + '.</div>';
     box.innerHTML = h;
   }
@@ -569,7 +686,7 @@
 
   function blankRow(what) {
     var n = nMonths(), z = zeros(n), d = st.data;
-    if (what === 'invoices') d.invoices.push({ id: uid(), client: 'New client', mode: 'indian', amounts: z });
+    if (what === 'invoices') d.invoices.push({ id: uid(), client: '', clientId: null, mode: 'indian', amounts: z });
     else if (what === 'salaries') d.salaries.push({ id: uid(), name: 'New person', group: 'ICs', amounts: z });
     else if (what === 'rent') d.rent.push({ id: uid(), label: 'New rent line', kind: 'fixed', amounts: z });
     else if (what === 'consultants') d.consultants.push({ id: uid(), label: 'New consultant', amounts: z });
@@ -583,6 +700,7 @@
       if (!name || !name.trim()) return;
       name = name.trim();
     }
+    syncClientNames(st.data);
     post({ action: 'save', id: asNew ? null : st.meta.id, name: name, data: st.data }).then(function (j) {
       st.meta = { id: j.id, name: j.name };
       return getList();
@@ -616,8 +734,15 @@
   function confirmDiscard() { return !st.dirty || window.confirm('You have unsaved changes. Discard them?'); }
 
   function onClick(e) {
-    var t = e.target.closest('[data-tab],[data-del],[data-add],[data-act]');
+    var t = e.target.closest('[data-tab],[data-del],[data-add],[data-act],[data-cl-del]');
     if (!t) return;
+    if (t.hasAttribute('data-cl-del')) {
+      var cid = +t.getAttribute('data-cl-del'), cc = st.clients.filter(function (x) { return x.id === cid; })[0];
+      if (cc && window.confirm('Remove ' + cc.name + ' from the client list? Scenarios that already invoice them keep the row.')) {
+        clientCall({ action: 'client_archive', id: cid }).then(buildAll).catch(function (err) { window.alert(err.message); });
+      }
+      return;
+    }
     if (t.hasAttribute('data-tab')) { showTab(t.getAttribute('data-tab')); return; }
     if (t.hasAttribute('data-add')) { blankRow(t.getAttribute('data-add')); setDirty(true); buildAll(); return; }
     if (t.hasAttribute('data-del')) {
@@ -626,6 +751,14 @@
       setDirty(true); buildAll(); return;
     }
     var act = t.getAttribute('data-act');
+    if (act === 'addclient') {
+      var inp = root.querySelector('#newClient'), md = root.querySelector('#newClientMode');
+      var nm = inp ? inp.value.trim() : '';
+      if (!nm) { if (inp) inp.focus(); return; }
+      addClient(nm, md ? md.value : 'indian').then(function () { buildAll(); var x = root.querySelector('#newClient'); if (x) x.focus(); })
+        .catch(function (err) { window.alert(err.message); });
+      return;
+    }
     if (act === 'save') save(false);
     else if (act === 'saveas') save(true);
     else if (act === 'rename') {
@@ -647,6 +780,8 @@
 
   function onSelect(e) {
     var t = e.target;
+    if (onClientChange(t)) return;
+    if (t.id === 'startSel') { if (t.value) setStart(t.value); return; }
     if (t.id === 'scSel') {
       if (!t.value) return;
       if (!confirmDiscard()) { buildAll(); return; }
@@ -683,6 +818,10 @@
   root.addEventListener('click', function (e) { var t = qOf(e); if (t) { if (tipEl.style.display === 'block') hideTip(); else showTip(t); } });
   window.addEventListener('scroll', hideTip, true);
 
+  root.addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('clients')) st.clientsOpen = e.target.open; }, true);
+  root.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.id === 'newClient') { e.preventDefault(); var b = root.querySelector('[data-act="addclient"]'); if (b) b.click(); }
+  });
   root.addEventListener('input', onEdit);
   root.addEventListener('change', function (e) { onEdit(e); onSelect(e); });
   root.addEventListener('click', onClick);
@@ -696,7 +835,8 @@
 
   /* ---------- boot ---------- */
   // The payroll plan list is optional: no access or a failure here must not block the scenarios.
-  Promise.all([getList(), loadPlans()]).then(function (res) {
+  var clientsLoad = clientCall({ action: 'clients' }).catch(function () { st.clients = []; });
+  Promise.all([getList(), loadPlans(), clientsLoad]).then(function (res) {
     var list = res[0];
     st.list = list;
     if (list.length) return openScenario(list[0].id);

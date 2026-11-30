@@ -13,7 +13,8 @@ $email = $_SESSION['auth_email'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $rows = $pdo->query(
-        "SELECT id, name, updated_by, updated_at FROM planner_scenarios ORDER BY updated_at DESC, id DESC"
+        "SELECT id, name, JSON_UNQUOTE(JSON_EXTRACT(data, '$.months[0]')) AS start, updated_by, updated_at
+         FROM planner_scenarios ORDER BY updated_at DESC, id DESC"
     )->fetchAll();
     echo json_encode($rows);
     exit;
@@ -74,6 +75,45 @@ if ($action === 'delete') {
     if (!$id) { http_response_code(400); echo json_encode(['error' => 'Missing id']); exit; }
     $pdo->prepare("DELETE FROM planner_scenarios WHERE id = ?")->execute([$id]);
     echo json_encode(['ok' => true]);
+    exit;
+}
+
+// Client list shared by every scenario. Invoice rows pick from it; each client carries its
+// usual invoice type. Removing a client archives it, so older scenarios still show the name.
+if (in_array($action, ['clients', 'client_add', 'client_update', 'client_archive'], true)) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS planner_clients (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        mode ENUM('indian','export') NOT NULL DEFAULT 'indian',
+        archived TINYINT(1) NOT NULL DEFAULT 0,
+        created_by VARCHAR(255) NOT NULL DEFAULT '',
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_name (name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $mode = ($body['mode'] ?? '') === 'export' ? 'export' : 'indian';
+    $name = trim((string)($body['name'] ?? ''));
+    $cid  = (int)($body['id'] ?? 0);
+    if ($action === 'client_add' || $action === 'client_update') {
+        if ($name === '' || mb_strlen($name) > 255) { http_response_code(400); echo json_encode(['error' => 'Enter a client name']); exit; }
+        $dup = $pdo->prepare("SELECT id, archived FROM planner_clients WHERE name = ? AND id <> ?");
+        $dup->execute([$name, $cid]);
+        $d = $dup->fetch();
+        if ($d && $action === 'client_add' && (int)$d['archived']) {
+            // Adding a name that was removed earlier brings it back
+            $pdo->prepare("UPDATE planner_clients SET archived = 0, mode = ? WHERE id = ?")->execute([$mode, $d['id']]);
+        } elseif ($d) {
+            http_response_code(400); echo json_encode(['error' => 'There is already a client called ' . $name]); exit;
+        } elseif ($action === 'client_add') {
+            $pdo->prepare("INSERT INTO planner_clients (name, mode, created_by) VALUES (?,?,?)")->execute([$name, $mode, $email]);
+        } else {
+            $pdo->prepare("UPDATE planner_clients SET name = ?, mode = ? WHERE id = ?")->execute([$name, $mode, $cid]);
+        }
+    } elseif ($action === 'client_archive') {
+        $pdo->prepare("UPDATE planner_clients SET archived = 1 WHERE id = ?")->execute([$cid]);
+    }
+    $rows = $pdo->query("SELECT id, name, mode, archived FROM planner_clients ORDER BY name")->fetchAll();
+    foreach ($rows as &$r) { $r['id'] = (int)$r['id']; $r['archived'] = (int)$r['archived']; }
+    echo json_encode(['ok' => true, 'clients' => $rows], JSON_UNESCAPED_UNICODE);
     exit;
 }
 

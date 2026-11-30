@@ -99,3 +99,29 @@ select.kind{font-size:.72rem;padding:2px 4px;border-radius:5px;max-width:92px}
 
 
 .pname{font-size:.82rem}
+
+/* Start month: each scenario runs six months from it */
+.startlbl{font-size:.78rem;color:#6b7280;font-weight:600;margin-left:6px}
+#startSel{font-weight:600}
+.runs{font-size:.78rem;color:#6b7280;margin-right:6px}
+
+/* Client list (shared by every scenario) and the picker on each invoice row */
+details.clients{padding:0}
+details.clients summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:14px 22px;font-size:.92rem}
+details.clients summary::-webkit-details-marker{display:none}
+details.clients summary::before{content:'▸';color:#9ca3af;font-size:.8rem;transition:transform .15s}
+details.clients[open] summary::before{transform:rotate(90deg)}
+details.clients .ct{font-weight:700}
+details.clients .cnt{font-size:.72rem;font-weight:600;color:#6b7280;background:#eef0f6;border-radius:99px;padding:1px 8px}
+details.clients .csub{font-size:.76rem;color:#9ca3af;margin-left:auto}
+.clist{padding:0 22px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px 18px}
+.crow{display:flex;gap:8px;align-items:center}
+.crow .txt{flex:1;min-width:0}
+.crow.add{grid-column:1/-1;margin-top:6px;padding-top:10px;border-top:1px solid #eef0f6;max-width:520px}
+.crow.add .txt{background:#fff;border-color:#d1d5db}
+select.client{flex:1;min-width:0;max-width:none;padding:6px 9px;border:1px solid transparent;border-radius:6px;background:#f4f5fa;font-size:.86rem;font-weight:600;color:#1a1a2e;cursor:pointer}
+select.client:hover{border-color:#cfd4e4}
+select.client:focus{outline:none;border-color:#C9972A;background:#fff}
+.startbar{display:flex;align-items:center;gap:8px;margin:-4px 0 14px;flex-wrap:wrap}
+.startbar .startlbl{margin-left:0}
+select.client.unlisted{background:#fdf3e1;color:#8a5f0c}
