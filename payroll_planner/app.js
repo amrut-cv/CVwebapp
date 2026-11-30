@@ -30,6 +30,7 @@
   function kfmt(n) { return (num(n) / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 }); }
   function fmt(v, f) {
     if (f === 'k') return kfmt(v);
+    if (f === 'k1') return (num(v) / 1000).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     if (f === 'rs') return inr(v);
     if (f === 'pct') return Math.round(num(v) * 100) + '%';
     return String(v);
@@ -208,40 +209,61 @@
       '<div id="scaleWarn"></div><div class="chart" id="chart"></div></div>';
   }
 
+  // One row per person, grouped by level. Columns fall into four labelled groups, all in
+  // ₹ thousands a month: what is guaranteed, the variable targets per pool, the total at full
+  // payout, and what the person gets this month at the current month estimate.
+  function numCell(path, unit, value, label, cls) {
+    return '<td class="' + (cls || '') + '"><input class="cell' + (num(value) === 0 ? ' z' : '') + '" inputmode="decimal" data-path="' + path + '" data-unit="' + unit + '" value="' + esc(inputK(value)) + '" aria-label="' + label + '"></td>';
+  }
   function peoplePanel() {
-    var d = st.data;
+    var d = st.data, inc = st.income;
+    var monthHead = inc ? 'This month at ' + rupeeL(inc.amount) : 'This month';
     var h = '<div class="card"><h2>People' + tip(TIPS.people) + '</h2>' +
-      '<div class="hint">Fixed, from client and the three variable targets are in &#8377; thousands a month. Fixed can be negative; from client is pay a client makes directly, so it counts toward the person&#39;s pay but not CV payroll. Pool 1 is paid first and Pool 2 only once Pool 1 is full. The last two columns show what each person earns at the current month estimate.</div>' +
-      '<div class="wrap"><table class="g"><tr><th>Person</th><th class="lv">Level</th>' +
-      '<th>Fixed (&#8377;K)' + tip(TIPS.fixed) + '</th><th>From client (&#8377;K)' + tip(TIPS.client) + '</th><th>Variable, Pool 1 (&#8377;K)' + tip(TIPS.variable1) + '</th><th>Variable, Pool 2 (&#8377;K)' + tip(TIPS.variable2) + '</th><th>Variable, Pool 3 (&#8377;K)' + tip(TIPS.variable3) + '</th>' +
-      '<th>Full pay (&#8377;K)</th><th>Variable share' + tip(TIPS.share) + '</th>' +
-      '<th>Variable earned' + tip(TIPS.earned) + '</th><th>Pay this month' + tip(TIPS.paymonth) + '</th></tr>';
+      '<div class="hint">All amounts are &#8377; thousands a month. Shaded cells are yours to edit. Pool 1 is paid first, Pool 2 once Pool 1 is full, and Pool 3 once Pool 2 is full. ' +
+      'The last two columns use the current month estimate' + (inc ? '' : ', which is not set yet') + '.</div>' +
+      '<div class="wrap"><table class="g ppl">' +
+      '<colgroup><col class="c-name"><col><col><col><col><col><col><col><col><col></colgroup>' +
+      '<thead><tr class="bands"><th></th>' +
+      '<th colspan="2" class="b1">Guaranteed</th>' +
+      '<th colspan="3" class="b2">Variable target' + tip(TIPS.scale) + '</th>' +
+      '<th colspan="2" class="b3">At full payout</th>' +
+      '<th colspan="2" class="b4">' + esc(monthHead) + tip(TIPS.paymonth) + '</th></tr>' +
+      '<tr><th>Person</th>' +
+      '<th class="gs">From CV' + tip(TIPS.fixed) + '</th><th>From client' + tip(TIPS.client) + '</th>' +
+      '<th class="gs">Pool 1' + tip(TIPS.variable1) + '</th><th>Pool 2' + tip(TIPS.variable2) + '</th><th>Pool 3' + tip(TIPS.variable3) + '</th>' +
+      '<th class="gs">Full pay</th><th>Variable %' + tip(TIPS.share) + '</th>' +
+      '<th class="gs now">Variable earned' + tip(TIPS.earned) + '</th><th class="now">Pay</th></tr></thead><tbody>';
     GROUPS.forEach(function (g) {
-      h += '<tr class="grp"><td>' + GLABEL[g] + '</td><td class="lv"></td>' +
-        '<td data-v="groups.' + g + '.fixed" data-f="k"></td><td data-v="groups.' + g + '.client" data-f="k"></td><td data-v="groups.' + g + '.variable1" data-f="k"></td><td data-v="groups.' + g + '.variable2" data-f="k"></td><td data-v="groups.' + g + '.variable3" data-f="k"></td>' +
-        '<td data-v="groups.' + g + '.full" data-f="k"></td><td></td>' +
-        '<td data-v="cur.groups.' + g + '.earned" data-f="rs"></td><td data-v="cur.groups.' + g + '.pay" data-f="rs"></td></tr>';
+      var members = d.people.filter(function (p) { return p.group === g; }).length;
+      h += '<tr class="grp"><td>' + GLABEL[g] + ' <span class="cnt">' + members + '</span></td>' +
+        '<td class="gs" data-v="groups.' + g + '.fixed" data-f="k"></td><td data-v="groups.' + g + '.client" data-f="k"></td>' +
+        '<td class="gs" data-v="groups.' + g + '.variable1" data-f="k"></td><td data-v="groups.' + g + '.variable2" data-f="k"></td><td data-v="groups.' + g + '.variable3" data-f="k"></td>' +
+        '<td class="gs" data-v="groups.' + g + '.full" data-f="k"></td><td></td>' +
+        '<td class="gs now" data-v="cur.groups.' + g + '.earned" data-f="k1"></td><td class="now" data-v="cur.groups.' + g + '.pay" data-f="k1"></td></tr>';
       d.people.forEach(function (p, i) {
         if (p.group !== g) return;
         var path = 'people.' + i;
-        h += '<tr><td><div class="lblrow"><input class="txt" data-path="' + path + '.name" data-unit="str" value="' + esc(p.name) + '" aria-label="Name">' +
+        h += '<tr class="person"><td><div class="lblrow">' +
+          '<input class="txt nm" data-path="' + path + '.name" data-unit="str" value="' + esc(p.name) + '" aria-label="Name">' +
+          '<select class="kind" data-path="' + path + '.group" data-unit="str" data-rebuild="1" aria-label="Level" title="Level">' +
+          GROUPS.map(function (o) { return '<option value="' + o + '"' + (o === p.group ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' +
           '<button class="xbtn" data-del="' + i + '" title="Remove" aria-label="Remove person">&times;</button></div>' +
-          '<input class="txt email" data-path="' + path + '.email" data-unit="str" value="' + esc(p.email) + '" placeholder="email (for the employee tool)" aria-label="Email"></td>' +
-          '<td class="lv"><select class="kind" data-path="' + path + '.group" data-unit="str" data-rebuild="1" aria-label="Level">' +
-          GROUPS.map(function (o) { return '<option value="' + o + '"' + (o === p.group ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td>' +
-          '<td><input class="cell" inputmode="decimal" data-path="' + path + '.fixed" data-unit="ks" value="' + esc(inputK(p.fixed)) + '" aria-label="Fixed"></td>' +
-          '<td><input class="cell" inputmode="decimal" data-path="' + path + '.fromClient" data-unit="k" value="' + esc(inputK(p.fromClient)) + '" aria-label="From client"></td>' +
-          '<td><input class="cell" inputmode="decimal" data-path="' + path + '.variable1" data-unit="k" value="' + esc(inputK(p.variable1)) + '" aria-label="Variable, Pool 1"></td>' +
-          '<td><input class="cell" inputmode="decimal" data-path="' + path + '.variable2" data-unit="k" value="' + esc(inputK(p.variable2)) + '" aria-label="Variable, Pool 2"></td>' +
-          '<td><input class="cell" inputmode="decimal" data-path="' + path + '.variable3" data-unit="k" value="' + esc(inputK(p.variable3)) + '" aria-label="Variable, Pool 3"></td>' +
-          '<td data-v="rows.' + i + '.full" data-f="k"></td><td data-v="rows.' + i + '.share" data-f="pct"></td>' +
-          '<td data-v="cur.rows.' + i + '.earned" data-f="rs"></td><td data-v="cur.rows.' + i + '.pay" data-f="rs"></td></tr>';
+          '<input class="txt email" data-path="' + path + '.email" data-unit="str" value="' + esc(p.email) + '" placeholder="+ email for the employee tool" aria-label="Email"></td>' +
+          numCell(path + '.fixed', 'ks', p.fixed, 'Fixed from CV', 'gs') +
+          numCell(path + '.fromClient', 'k', p.fromClient, 'From client') +
+          numCell(path + '.variable1', 'k', p.variable1, 'Variable, Pool 1', 'gs') +
+          numCell(path + '.variable2', 'k', p.variable2, 'Variable, Pool 2') +
+          numCell(path + '.variable3', 'k', p.variable3, 'Variable, Pool 3') +
+          '<td class="gs" data-v="rows.' + i + '.full" data-f="k"></td><td class="dim" data-v="rows.' + i + '.share" data-f="pct"></td>' +
+          '<td class="gs now" data-v="cur.rows.' + i + '.earned" data-f="k1"></td><td class="now pay" data-v="cur.rows.' + i + '.pay" data-f="k1"></td></tr>';
       });
     });
-    h += '<tr class="addrow"><td colspan="11"><button data-add="1">+ Add person</button></td></tr>' +
-      '<tr class="tot"><td>Total</td><td class="lv"></td>' +
-      '<td data-v="total.fixed" data-f="k"></td><td data-v="total.client" data-f="k"></td><td data-v="total.variable1" data-f="k"></td><td data-v="total.variable2" data-f="k"></td><td data-v="total.variable3" data-f="k"></td><td data-v="total.full" data-f="k"></td><td></td>' +
-      '<td data-v="cur.total.earned" data-f="rs"></td><td data-v="cur.total.pay" data-f="rs"></td></tr></table></div>';
+    h += '<tr class="addrow"><td colspan="10"><button data-add="1">+ Add person</button></td></tr>' +
+      '<tr class="tot"><td>Total <span class="cnt">' + d.people.length + '</span></td>' +
+      '<td class="gs" data-v="total.fixed" data-f="k"></td><td data-v="total.client" data-f="k"></td>' +
+      '<td class="gs" data-v="total.variable1" data-f="k"></td><td data-v="total.variable2" data-f="k"></td><td data-v="total.variable3" data-f="k"></td>' +
+      '<td class="gs" data-v="total.full" data-f="k"></td><td></td>' +
+      '<td class="gs now" data-v="cur.total.earned" data-f="k1"></td><td class="now pay" data-v="cur.total.pay" data-f="k1"></td></tr></tbody></table></div>';
     if (!d.people.length) h += '<div class="empty">No people yet. Add the first person to start planning.</div>';
     return h + '</div>';
   }
@@ -280,8 +302,10 @@
     var rc = st.income ? C.compute({ people: st.data.people, settings: Object.assign({}, s, { revenue: num(st.income.amount) }) }) : null;
     root.querySelectorAll('[data-v]').forEach(function (el) {
       var path = el.getAttribute('data-v'), f = el.getAttribute('data-f');
-      if (path.indexOf('cur.') === 0) el.textContent = rc ? fmt(getp({ cur: rc }, path), f) : '\u2014';
-      else el.textContent = fmt(getp(r, path), f);
+      var val = path.indexOf('cur.') === 0 ? (rc ? getp({ cur: rc }, path) : null) : getp(r, path);
+      el.textContent = val == null ? '\u2014' : fmt(val, f);
+      el.classList.toggle('zero', val != null && Math.round(num(val)) === 0);
+      if (f === 'k' || f === 'k1') { if (val == null) el.removeAttribute('title'); else el.title = inr(val); }
     });
     var cp = root.querySelector('#curPct');
     if (cp) cp.textContent = rc ? 'At this income: Pool 1 ' + Math.round(rc.payout1 * 100) + '%, Pool 2 ' + Math.round(rc.payout2 * 100) + '%, Pool 3 ' + Math.round(rc.payout3 * 100) + '%. Profit after payroll ' + inr(rc.profit) + '.' : '';
@@ -423,6 +447,7 @@
     else if (u === 'n') val = Math.max(0, num(t.value.replace(/[,\s]/g, '')));
     else val = t.value;
     setp(st.data, p, val);
+    if ((u === 'k' || u === 'ks') && t.classList.contains('cell')) t.classList.toggle('z', !num(val));
     if (!(st.meta.locked && isRev)) setDirty(true);
     if (t.hasAttribute('data-rebuild') && e.type === 'change') { buildAll(); return; }
     paint();

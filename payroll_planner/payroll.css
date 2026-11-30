@@ -1,6 +1,6 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Segoe UI',system-ui,sans-serif;background:#f7f8fc;color:#1a1a2e}
-.page{padding:32px 36px;max-width:1180px}
+.page{padding:32px 36px;max-width:1240px}
 .loading{color:#6b7280;padding:40px 0}
 
 .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
@@ -74,3 +74,41 @@ select.kind{font-size:.75rem;padding:3px 4px;border-radius:5px;width:100%;max-wi
 .btn:disabled,.xbtn:disabled,.addrow button:disabled{opacity:.45;cursor:not-allowed}
 .btn:disabled:hover{border-color:#d1d5db;color:#374151}
 input.txt.email{margin-top:4px;font-size:.72rem;color:#6b7280;padding:3px 7px}
+
+/* ── People table ─────────────────────────────────────────────────────────
+   Four column groups (guaranteed, variable targets, full payout, this month), all in ₹K.
+   Shaded cells are inputs; plain numbers are worked out. The "this month" columns are tinted. */
+table.ppl{min-width:1060px;font-size:.86rem}
+table.ppl col.c-name{width:250px}
+table.ppl th{font-weight:600;color:#4b5563;padding:8px 8px;font-size:.78rem;vertical-align:bottom;line-height:1.25}
+table.ppl thead tr:last-child th{border-bottom:2px solid #e2e5ef}
+table.ppl tr.bands th{font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;text-align:center;padding:4px 8px 6px;border-bottom:1px solid #e2e5ef}
+table.ppl tr.bands th.b4{color:#8a5f0c}
+table.ppl td{padding:6px 8px;border-top:1px solid #eef0f6}
+table.ppl td:has(> input.cell){padding:4px 0 4px 6px}
+table.ppl th:first-child,table.ppl td:first-child{width:auto;position:sticky;left:0;z-index:1;background:#fff;border-right:1px solid #eef0f6}
+table.ppl .gs{border-left:1px solid #e2e5ef}
+table.ppl .now{background:#fdf8ee}
+table.ppl th.now{background:#fdf8ee}
+table.ppl tr.bands th.b4{background:#fdf8ee}
+table.ppl td.pay{font-weight:700;color:#1a1a2e}
+table.ppl td.zero{color:#c0c4cf}
+table.ppl tr.person:hover td{background:#fafbfe}
+table.ppl tr.person:hover td.now{background:#faf3e3}
+table.ppl tr.grp td{background:#e9ecf5;font-weight:700;color:#1a1a2e;font-size:.84rem;border-top:1px solid #dde1ee}
+table.ppl tr.grp td:first-child{font-size:.74rem;letter-spacing:.06em;text-transform:uppercase}
+table.ppl tr.grp td.now{background:#f5ecd6}
+table.ppl tr.tot td{background:#f6f7fb;border-top:2px solid #cfd4e4;font-weight:700}
+table.ppl tr.tot td.now{background:#f5ecd6}
+table.ppl .cnt{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;background:#fff;color:#6b7280;font-size:.7rem;font-weight:600;letter-spacing:0;text-transform:none}
+table.ppl input.cell{padding:6px 8px;border:1px solid transparent;border-radius:6px;background:#f4f5fa;font-size:.86rem}
+table.ppl input.cell.z{color:#b4b9c8}
+table.ppl input.cell:hover,table.ppl input.txt:hover,table.ppl select.kind:hover{border-color:#cfd4e4}
+table.ppl input.cell:focus,table.ppl input.txt:focus{background:#fff;border-color:#C9972A}
+table.ppl input.txt{border:1px solid transparent;border-radius:6px;background:transparent;padding:4px 6px}
+table.ppl input.txt.nm{font-weight:600;font-size:.88rem;color:#1a1a2e}
+table.ppl input.txt.email{margin-top:0;font-size:.74rem;color:#6b7280;padding:2px 6px}
+table.ppl input.txt.email::placeholder{color:#b4b9c8}
+table.ppl select.kind{width:auto;max-width:96px;font-size:.72rem;padding:2px 4px;border:1px solid transparent;background:#f4f5fa;color:#6b7280;border-radius:5px}
+table.ppl .lblrow{gap:4px}
+table.ppl .addrow td{position:sticky;left:0}
