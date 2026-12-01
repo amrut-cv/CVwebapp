@@ -26,13 +26,33 @@ function esc(string $s): string {
 function escNL(string $s): string {
     return nl2br(htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 }
-function rawHtml(string $s): string {
+// Rich text from the editors, cleaned for the page: only a short list of formatting tags
+// survive, and every attribute is dropped (so no event handlers or styles can ride along)
+// except a link's http(s)/mailto href and the editor's indent levels. $extended also keeps
+// underline, headings and links, for a pasted Annexure A.
+function richHtml(string $s, bool $extended = false): string {
     if (!$s) return '';
     // Old plain-text drafts: no HTML tags — escape and convert newlines
     if (!preg_match('/<[a-z]/i', $s)) return escNL($s);
-    // New rich-text content: allow safe formatting tags only
-    return strip_tags($s, '<p><br><strong><em><ul><ol><li>');
+    $allowed = $extended
+        ? '<p><br><strong><em><u><b><i><ul><ol><li><h1><h2><h3><a>'
+        : '<p><br><strong><em><ul><ol><li>';
+    $s = strip_tags($s, $allowed);
+    return preg_replace_callback('/<(\/?)([a-z0-9]+)\b([^>]*)>/i', function ($m) {
+        $tag = strtolower($m[2]);
+        if ($m[1] === '/') return "</$tag>";
+        $extra = '';
+        if ($tag === 'a' && preg_match('/\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i', $m[3], $h)) {
+            $url = html_entity_decode($h[1] !== '' ? $h[1] : ($h[2] ?? ''));
+            if (preg_match('#^(https?://|mailto:)#i', $url)) $extra = ' href="' . htmlspecialchars($url, ENT_QUOTES) . '" rel="noopener"';
+        }
+        if (preg_match('/\bclass\s*=\s*"[^"]*\bql-indent-([1-8])\b/i', $m[3], $c)) {
+            $extra .= ' style="margin-left:' . ((int)$c[1] * 2) . 'em"';
+        }
+        return "<$tag$extra>";
+    }, $s);
 }
+function rawHtml(string $s): string { return richHtml($s); }
 function fmtDate(string $d): string {
     if (!$d) return '';
     $ts = strtotime($d);
@@ -81,6 +101,9 @@ $duration    = clean('duration');
 $effDate     = clean('effectiveDate');
 $objective   = clean('objective');
 $addlScope   = clean('additionalScope');
+// "Use the client's Annexure A as provided": the pasted text replaces the built scope section.
+$annexAsIs   = clean('annexAsIs');
+$annexIsAsIs = clean('annexMode') === 'asis' && trim(strip_tags($annexAsIs)) !== '';
 $cadence     = clean('cadence');
 $currCode    = clean('currency') ?: 'INR';
 $feeType     = clean('feeType');
@@ -566,6 +589,13 @@ $pageTitle = ($isProposal ? 'CoreVoice Proposal' : 'CoreVoice Contract') . ' —
     .ann-kv { font-size: .87rem; margin-bottom: 14px; }
     .ann-kv strong { color: #1a1a2e; }
     .ann-obj { font-size: .87rem; line-height: 1.78; margin-bottom: 20px; }
+    .ann-asis { font-size: .87rem; line-height: 1.78; margin: 14px 0 20px; }
+    .ann-asis p, .scope-asis p { margin: 0 0 8px; }
+    .ann-asis h1, .ann-asis h2, .ann-asis h3 { color: #1a1a2e; margin: 16px 0 6px; line-height: 1.35; }
+    .ann-asis h1 { font-size: 1.1rem; } .ann-asis h2 { font-size: 1rem; } .ann-asis h3 { font-size: .93rem; }
+    .ann-asis ul, .ann-asis ol, .scope-asis ul, .scope-asis ol { padding-left: 1.4em; margin: 6px 0; }
+    .ann-asis li, .scope-asis li { margin-bottom: 3px; }
+    .ann-asis a, .scope-asis a { color: inherit; text-decoration: underline; }
     .ann-services-head {
       font-family: 'Segoe UI', sans-serif; font-size: .68rem; font-weight: 700;
       text-transform: uppercase; letter-spacing: .14em; color: #9ca3af;
@@ -706,12 +736,14 @@ $pageTitle = ($isProposal ? 'CoreVoice Proposal' : 'CoreVoice Contract') . ' —
     </div>
     <?php endif; ?>
 
-    <?php if ($scopeItems || $objective): ?>
+    <?php if ($scopeItems || $objective || $annexIsAsIs): ?>
     <div class="prop-section">
       <div class="sec-label">Scope of work</div>
       <div class="sec-title">What we&rsquo;ll do</div>
       <?php if ($objective): ?><div class="scope-obj"><?= rawHtml($objective) ?></div><?php endif; ?>
-      <?php if ($scopeItems): ?>
+      <?php if ($annexIsAsIs): ?>
+      <div class="scope-obj scope-asis"><?= richHtml($annexAsIs, true) ?></div>
+      <?php elseif ($scopeItems): ?>
       <div class="scope-categories">
         <?php if ($strategyScope): ?>
         <div class="scope-cat">
@@ -733,7 +765,7 @@ $pageTitle = ($isProposal ? 'CoreVoice Proposal' : 'CoreVoice Contract') . ' —
         <?php endif; ?>
       </div>
       <?php endif; ?>
-      <?php if ($addlScope): ?><div class="scope-note"><?= esc($addlScope) ?></div><?php endif; ?>
+      <?php if ($addlScope && !$annexIsAsIs): ?><div class="scope-note"><?= esc($addlScope) ?></div><?php endif; ?>
       <div class="scope-cycle">Scope is reviewed and adjusted at each governance cycle based on what&rsquo;s working and what the business needs.</div>
     </div>
     <?php endif; ?>
@@ -971,6 +1003,9 @@ $pageTitle = ($isProposal ? 'CoreVoice Proposal' : 'CoreVoice Contract') . ' —
       <div class="ann-title">Scope of Work</div>
     </div>
 
+    <?php if ($annexIsAsIs): ?>
+      <div class="ann-asis"><?= richHtml($annexAsIs, true) ?></div>
+    <?php else: ?>
     <?php if ($engLabel): ?>
       <div class="ann-kv"><strong>Engagement type:</strong> <?= esc($engLabel) ?></div>
     <?php endif; ?>
@@ -1023,6 +1058,7 @@ $pageTitle = ($isProposal ? 'CoreVoice Proposal' : 'CoreVoice Contract') . ' —
       <li>Quarterly meetings: impact review and agenda setting for the upcoming quarter</li>
     </ul>
     <div class="ann-gov-note">Note: The exact count of deliverables under each activity will be decided in governance calls based on live requirements. All items listed above are subject to change as per requirement changes noted in governance calls.</div>
+    <?php endif; ?>
 
     <?= renderSigBlock($senderName, $senderTitle, $senderEmail, $sigName, $sigTitle, $co, $sigEmail) ?>
 

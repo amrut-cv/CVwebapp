@@ -603,11 +603,28 @@ if ($pageLoadId) {
     <div class="card-title">Scope of work</div>
     <div class="card-subtitle">Set the objective and select services for Annexure A.</div>
 
+    <div class="section-head">Annexure A source</div>
+    <div class="radio-group" id="annexModeGroup">
+      <label class="radio-pill active" onclick="selectPill(this, 'annexModeGroup'); applyAnnexMode('build')"><input type="radio" name="annexMode" value="build" checked /> Build from scope</label>
+      <label class="radio-pill" onclick="selectPill(this, 'annexModeGroup'); applyAnnexMode('asis')"><input type="radio" name="annexMode" value="asis" /> Use the client&rsquo;s Annexure A as provided</label>
+    </div>
+
     <div class="field">
-      <label>Marketing objective <span class="req">*</span></label>
+      <label>Marketing objective <span class="req" id="objReq">*</span><span class="text-muted hidden" id="objOpt"> (optional, shown in the proposal only)</span></label>
       <div class="rte-wrap" id="objectiveWrap"></div>
       <input type="hidden" id="objective" />
     </div>
+
+    <div id="annexAsIsBox" class="hidden">
+      <div class="field">
+        <label>Client&rsquo;s Annexure A <span class="req">*</span></label>
+        <div class="card-subtitle" style="margin-bottom:8px;">Paste it here. It replaces the scope, governance and notes in the contract&rsquo;s Annexure A and in the proposal&rsquo;s scope section, word for word. Bold, italics, underline, headings, lists and links are kept; tables are flattened to plain lines.</div>
+        <div class="rte-wrap" id="annexAsIsWrap"></div>
+        <input type="hidden" id="annexAsIs" />
+      </div>
+    </div>
+
+    <div id="annexBuildBox">
 
     <?php
     $scopeSections = [
@@ -649,6 +666,7 @@ if ($pageLoadId) {
       <label>Additional scope notes <span class="text-muted">(optional)</span></label>
       <input type="text" id="additionalScope" placeholder="Any exclusions, assumptions, or nuances" />
     </div>
+    </div><!-- /annexBuildBox -->
 
     <div class="nav-row">
       <button class="btn btn-secondary" onclick="goTo(3)">&#x2190; Back</button>
@@ -708,6 +726,7 @@ if ($pageLoadId) {
           <label>Duration</label>
           <select id="retainerDuration">
             <option value="">Select</option>
+            <option>2 months</option>
             <option>3 months</option>
             <option>4 months</option>
             <option>5 months</option>
@@ -944,6 +963,11 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
   function renderScopeReview() {
     var sel = getScopeSelections();
     var listEl = document.getElementById('scopeQtyList');
+    if (annexMode() === 'asis') {
+      listEl.innerHTML = '<div class="scope-qty-empty">You are using the client&rsquo;s Annexure A as provided, so there are no per-item quantities to add. Go back to Scope of work to edit the text.</div>';
+      renderScopePreviews();
+      return;
+    }
     var cats = [['strategy', 'Strategy'], ['content', 'Content'], ['ops', 'Marketing ops']];
     listEl.innerHTML = '';
     var any = false;
@@ -989,7 +1013,31 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
     _scopeQtySaveTimer = setTimeout(silentSave, 600);
   }
 
+  function annexMode() {
+    var el = document.querySelector('input[name="annexMode"]:checked');
+    return el ? el.value : 'build';
+  }
+  function applyAnnexMode(mode) {
+    var asis = mode === 'asis';
+    document.getElementById('annexBuildBox').classList.toggle('hidden', asis);
+    document.getElementById('annexAsIsBox').classList.toggle('hidden', !asis);
+    document.getElementById('objReq').classList.toggle('hidden', asis);
+    document.getElementById('objOpt').classList.toggle('hidden', !asis);
+    if (asis) ensureRTE(4);
+  }
+  // The pasted Annexure A, as cleaned up by the editor (empty string when blank).
+  function annexAsIsHtml() {
+    syncRTE();
+    return document.getElementById('annexAsIs').value;
+  }
+
   function renderScopePreviews() {
+    if (annexMode() === 'asis') {
+      var html = annexAsIsHtml() || '<span class="scope-qty-empty">Nothing pasted yet.</span>';
+      document.getElementById('scopePreviewProposal').innerHTML = html;
+      document.getElementById('scopePreviewAnnex').innerHTML    = html;
+      return;
+    }
     var sel = getScopeSelections();
     var cats = [['strategy', 'Strategy'], ['content', 'Content'], ['ops', 'Marketing ops']];
     function qtySuffix(item) {
@@ -1260,7 +1308,7 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
     var d = {};
     ['companyName','companyType','cin','gst','address','signatoryName','designation',
      'signatoryEmail','agreementDate','bizDescription','clientSaid','duration',
-     'effectiveDate','objective','additionalScope','monthlyFee',
+     'effectiveDate','objective','annexAsIs','additionalScope','monthlyFee',
      'retainerDuration','totalFee','fixedAdvance',
      'msAdvanceAmt','msM1Desc','msM1Amt','msM2Desc','msM2Amt','msM3Desc','msM3Amt','msCompDesc','msCompAmt',
      'paymentNotes',
@@ -1268,6 +1316,7 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
       var el = document.getElementById(id);
       if (el) d[id] = el.value;
     });
+    d.annexMode = annexMode();
     var BRIEF_CHIP_MAP = [
       ['briefSalesChips','sales'],['briefMessagingChips','messaging'],
       ['briefMktStrategyChips','mkt_strategy'],['briefStructureChips','structure'],
@@ -1300,7 +1349,7 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
   function restoreFormData(d) {
     ['companyName','companyType','cin','gst','address','signatoryName','designation',
      'signatoryEmail','agreementDate','bizDescription','clientSaid','duration',
-     'effectiveDate','objective','additionalScope','monthlyFee',
+     'effectiveDate','objective','annexAsIs','additionalScope','monthlyFee',
      'retainerDuration','totalFee','fixedAdvance',
      'msAdvanceAmt','msM1Desc','msM1Amt','msM2Desc','msM2Amt','msM3Desc','msM3Amt','msCompDesc','msCompAmt',
      'paymentNotes',
@@ -1333,6 +1382,9 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
     }
     setRTE('clientSaid', d.clientSaid || '');
     setRTE('objective',  d.objective  || '');
+    setRTE('annexAsIs',  d.annexAsIs  || '');
+    setPill('annexMode', d.annexMode === 'asis' ? 'asis' : 'build');
+    applyAnnexMode(d.annexMode === 'asis' ? 'asis' : 'build');
     document.querySelectorAll('#strategyChips .scope-chip:not(.custom),#contentChips .scope-chip:not(.custom),#opsChips .scope-chip:not(.custom)').forEach(function(chip) {
       chip.classList.toggle('selected', (d.scope || []).indexOf(chip.dataset.value) !== -1);
     });
@@ -1531,6 +1583,8 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
     add('duration',       document.getElementById('duration').value);
     add('effectiveDate',  document.getElementById('effectiveDate').value);
     add('objective',      document.getElementById('objective').value);
+    add('annexMode',      annexMode());
+    add('annexAsIs',      document.getElementById('annexAsIs').value);
     add('additionalScope',document.getElementById('additionalScope').value);
     document.querySelectorAll('#strategyChips .scope-chip.selected').forEach(function(chip) { add('scope_strategy[]', chip.dataset.value); });
     document.querySelectorAll('#contentChips .scope-chip.selected').forEach(function(chip) { add('scope_content[]', chip.dataset.value); });
@@ -1574,6 +1628,7 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
   function generateDocument() {
     if (!selectedOutput) { alert('Please select a document type — Proposal or Contract.'); return; }
     syncRTE();
+    if (annexMode() === 'asis' && !document.getElementById('annexAsIs').value) { alert("You chose to use the client's Annexure A as provided, but nothing is pasted yet. Add it on the Scope of work step."); return; }
     var fields = buildContractFields(selectedOutput);
     var form = document.createElement('form');
     form.method = 'POST';
@@ -1604,6 +1659,7 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
 
   async function saveToDrive(outputType, btn) {
     syncRTE();
+    if (annexMode() === 'asis' && !document.getElementById('annexAsIs').value) { alert("You chose to use the client's Annexure A as provided, but nothing is pasted yet. Add it on the Scope of work step."); return; }
     if (!currentDraftId) { await silentSave(); }
     var fields = buildContractFields(outputType);
     var params = new URLSearchParams();
@@ -1643,9 +1699,12 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
   }
 
   /* Rich text editors (lazy) */
-  var quillClientSaid = null, quillObjective = null;
+  var quillClientSaid = null, quillObjective = null, quillAnnexAsIs = null;
   var _rteQueue = {};
   var _RTE_TOOLBAR = [['bold', 'italic'], [{ list: 'bullet' }, { list: 'ordered' }]];
+  // The pasted Annexure A keeps more formatting than the other boxes.
+  var _RTE_TOOLBAR_ANNEX = [[{ header: [1, 2, 3, false] }], ['bold', 'italic', 'underline'],
+    [{ list: 'ordered' }, { list: 'bullet' }], [{ indent: '-1' }, { indent: '+1' }], ['link'], ['clean']];
 
   function ensureRTE(step) {
     if (typeof Quill === 'undefined') return;
@@ -1668,11 +1727,26 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
         quillObjective.on('text-change', syncRTE);
         if ('objective' in _rteQueue) { _applyRTE(quillObjective, 'objective', _rteQueue.objective); delete _rteQueue.objective; }
       }
+      if (step === 4 && !quillAnnexAsIs) {
+        quillAnnexAsIs = new Quill('#annexAsIsWrap', {
+          theme: 'snow',
+          placeholder: "Paste the client's Annexure A here.",
+          modules: { toolbar: _RTE_TOOLBAR_ANNEX }
+        });
+        quillAnnexAsIs.on('text-change', syncRTE);
+        if ('annexAsIs' in _rteQueue) { _applyRTE(quillAnnexAsIs, 'annexAsIs', _rteQueue.annexAsIs); delete _rteQueue.annexAsIs; }
+      }
     } catch(e) { console.warn('Quill init failed:', e); }
   }
 
   function _applyRTE(quill, hiddenId, html) {
     if (!html) { quill.setContents([]); return; }
+    if (hiddenId === 'annexAsIs') {
+      // Let the editor parse the HTML itself so only content it understands gets in.
+      quill.setContents(quill.clipboard.convert(html));
+      syncRTE();
+      return;
+    }
     if (!/<[a-z]/i.test(html)) {
       quill.root.innerHTML = html.split('\n').map(function(l) { return '<p>' + (l || '<br>') + '</p>'; }).join('');
     } else {
@@ -1685,10 +1759,11 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
     var empty = '<p><br></p>';
     if (quillClientSaid) document.getElementById('clientSaid').value = quillClientSaid.root.innerHTML === empty ? '' : quillClientSaid.root.innerHTML;
     if (quillObjective)  document.getElementById('objective').value  = quillObjective.root.innerHTML  === empty ? '' : quillObjective.root.innerHTML;
+    if (quillAnnexAsIs)  document.getElementById('annexAsIs').value  = quillAnnexAsIs.root.innerHTML  === empty ? '' : quillAnnexAsIs.root.innerHTML;
   }
 
   function setRTE(key, html) {
-    var quill = key === 'clientSaid' ? quillClientSaid : quillObjective;
+    var quill = key === 'clientSaid' ? quillClientSaid : (key === 'annexAsIs' ? quillAnnexAsIs : quillObjective);
     if (quill) {
       _applyRTE(quill, key, html);
     } else {
