@@ -56,6 +56,12 @@ function getDB(): PDO {
     try {
         $pdo->exec("ALTER TABLE contracts ADD COLUMN drive_file_id_contract VARCHAR(100) NULL DEFAULT NULL");
     } catch (PDOException $e) { /* column already exists */ }
+    // Google Docs saved from the contract builder: a JSON list of versions per draft (a new Doc each save).
+    foreach (['drive_docs_proposal', 'drive_docs_contract'] as $col) {
+        try {
+            $pdo->exec("ALTER TABLE contracts ADD COLUMN $col TEXT NULL DEFAULT NULL");
+        } catch (PDOException $e) { /* column already exists */ }
+    }
 
     // Saved scenarios for the profitability planner. The whole scenario (lines,
     // settings, monthly amounts) lives in one JSON document, like contracts.data.

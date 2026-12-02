@@ -15,6 +15,54 @@ ob_start();
 require __DIR__ . '/generate.php';
 $html = ob_get_clean();
 
+$docLabel = $isProposal ? 'Proposal' : 'Contract';
+$dateStr  = $agreeDate ? fmtDate($agreeDate) : date('j F Y');
+$nameParts = array_filter([$co ?: 'Client', $engLabel ?: null, $docLabel, $dateStr]);
+$baseName = preg_replace('/\s+/', ' ', implode(' - ', $nameParts));
+
+// "Save as Google Doc": always a brand-new Doc (v1, v2, ...) so earlier versions, and any
+// edits people made in them, are never overwritten. The PDF path below overwrites instead.
+if (($_POST['driveFormat'] ?? '') === 'gdoc') {
+    try {
+        $pdo = getDB();
+        $email = $_SESSION['auth_email'];
+        $draftId = (int)($_POST['draftId'] ?? 0);
+        $col = $isProposal ? 'drive_docs_proposal' : 'drive_docs_contract';
+        $versions = [];
+        if ($draftId) {
+            $chk = $pdo->prepare(
+                "SELECT c.$col AS docs FROM contracts c
+                 LEFT JOIN contract_shares cs ON cs.contract_id = c.id AND cs.shared_with_email = ?
+                 WHERE c.id = ? AND (c.owner_email = ? OR cs.permission = 'edit')"
+            );
+            $chk->execute([$email, $draftId, $email]);
+            $row = $chk->fetch();
+            if (!$row) { http_response_code(403); echo json_encode(['error' => 'You do not have edit access to this draft']); exit; }
+            $versions = json_decode((string)($row['docs'] ?? ''), true) ?: [];
+        }
+        $next = ($versions ? max(array_column($versions, 'v')) : 0) + 1;
+        $docName = $baseName . ' - v' . $next;
+
+        $docsErr = drive_docs_api_unavailable_reason();
+        $file = drive_create_google_doc(drive_prepare_html_for_docs($docsErr === null ? drive_mark_structure_for_docs($html) : $html), $docName, GOOGLE_DRIVE_FOLDER_ID);
+        // Page breaks and real legal numbering; the Doc is already usable if this step is not available.
+        $fmt = $docsErr === null ? drive_docs_apply_structure($file['id'] ?? '') : ['ok' => false, 'error' => $docsErr];
+
+        $now = new DateTime('now', new DateTimeZone('Asia/Kolkata'));
+        $versions[] = ['v' => $next, 'id' => $file['id'] ?? null, 'url' => $file['webViewLink'] ?? null, 'name' => $docName, 'at' => $now->format('Y-m-d H:i:s')];
+        if ($draftId) {
+            $pdo->prepare("UPDATE contracts SET $col = ? WHERE id = ?")->execute([json_encode($versions), $draftId]);
+        }
+        echo json_encode(['ok' => true, 'format' => 'gdoc', 'webViewLink' => $file['webViewLink'] ?? null, 'fileId' => $file['id'] ?? null,
+                          'filename' => $docName, 'version' => $next, 'versions' => $versions,
+                          'formatted' => $fmt['ok'], 'formatError' => $fmt['error']]);
+    } catch (Throwable $e) {
+        http_response_code(500);
+        echo json_encode(['error' => $e->getMessage()]);
+    }
+    exit;
+}
+
 $tmpBase = tempnam(sys_get_temp_dir(), 'cvcontract_');
 $htmlPath = $tmpBase . '.html';
 $pdfPath  = $tmpBase . '.pdf';
@@ -34,10 +82,7 @@ try {
         throw new RuntimeException('PDF rendering failed: ' . $output);
     }
 
-    $docLabel = $isProposal ? 'Proposal' : 'Contract';
-    $dateStr  = $agreeDate ? fmtDate($agreeDate) : date('j F Y');
-    $nameParts = array_filter([$co ?: 'Client', $engLabel ?: null, $docLabel, $dateStr]);
-    $filename = preg_replace('/\s+/', ' ', implode(' - ', $nameParts)) . '.pdf';
+    $filename = $baseName . '.pdf';
 
     $existingFileId = trim((string)($_POST['driveFileId'] ?? ''));
     if ($existingFileId) {

@@ -300,11 +300,12 @@ if ($pageLoadId) {
     .output-card .out-tag  { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; }
     .output-card .out-title{ font-weight: 700; font-size: 1rem; margin-bottom: 6px; }
     .output-card .out-desc { font-size: .8rem; color: var(--muted); line-height: 1.45; margin-bottom: 14px; }
-    .output-card .out-btn  { display: inline-block; padding: 9px 18px; background: var(--accent); color: white; border-radius: 7px; font-size: .82rem; font-weight: 600; border: none; cursor: pointer; font-family: inherit; }
+    .output-card .out-btn  { display: inline-block; margin: 0 8px 8px 0; padding: 9px 18px; background: var(--accent); color: white; border-radius: 7px; font-size: .82rem; font-weight: 600; border: none; cursor: pointer; font-family: inherit; }
     .output-card.selected .out-btn { background: var(--brand); }
-    .output-card .out-btn-secondary { display: inline-block; margin-left: 8px; padding: 9px 18px; background: transparent; color: var(--brand); border: 1.5px solid var(--border); border-radius: 7px; font-size: .82rem; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .output-card .out-btn-secondary { display: inline-block; margin: 0 8px 8px 0; padding: 9px 18px; background: transparent; color: var(--brand); border: 1.5px solid var(--border); border-radius: 7px; font-size: .82rem; font-weight: 600; cursor: pointer; font-family: inherit; }
     .output-card .out-btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
     .output-card .out-btn-secondary:disabled { opacity: .6; cursor: default; }
+    .output-card .out-hint { font-size: .75rem; color: var(--muted); line-height: 1.5; margin-top: 10px; }
     .output-card .drive-result { margin-top: 10px; font-size: .8rem; color: var(--muted); }
     .output-card .drive-result a { color: var(--accent); font-weight: 600; text-decoration: none; }
     .output-card .drive-result a:hover { text-decoration: underline; }
@@ -888,16 +889,22 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
         <div class="out-title">Proposal</div>
         <div class="out-desc">Warm, conversational. Personal note, recommended engagement, scope, fee, and next steps. No legal language.</div>
         <button class="out-btn" onclick="event.stopPropagation(); selectOutput(this.closest('.output-card'), 'proposal'); generateDocument()">Generate proposal &#x2192;</button>
-        <button class="out-btn-secondary" onclick="event.stopPropagation(); selectOutput(this.closest('.output-card'), 'proposal'); saveToDrive('proposal', this)">Save to Drive</button>
+        <button class="out-btn-secondary" onclick="event.stopPropagation(); selectOutput(this.closest('.output-card'), 'proposal'); saveToDrive('proposal', this)">Save PDF to Drive</button>
+        <button class="out-btn-secondary" id="docBtn-proposal" onclick="event.stopPropagation(); selectOutput(this.closest('.output-card'), 'proposal'); saveGoogleDoc('proposal', this)">Save as Google Doc</button>
+        <div class="out-hint">PDF = final copy. Saving again replaces the same file.<br>Google Doc = for editing. Every save creates a new Doc.</div>
         <div class="drive-result hidden" id="driveResult-proposal"></div>
+        <div class="drive-result hidden" id="docResult-proposal"></div>
       </div>
       <div class="output-card" onclick="selectOutput(this, 'contract')">
         <div class="out-tag">Ready to sign</div>
         <div class="out-title">Contract</div>
         <div class="out-desc">Full legal agreement with all clauses, Annexure A scope, Annexure B fee terms, and Annexure C NDA.</div>
         <button class="out-btn" onclick="event.stopPropagation(); selectOutput(this.closest('.output-card'), 'contract'); generateDocument()">Generate contract &#x2192;</button>
-        <button class="out-btn-secondary" onclick="event.stopPropagation(); selectOutput(this.closest('.output-card'), 'contract'); saveToDrive('contract', this)">Save to Drive</button>
+        <button class="out-btn-secondary" onclick="event.stopPropagation(); selectOutput(this.closest('.output-card'), 'contract'); saveToDrive('contract', this)">Save PDF to Drive</button>
+        <button class="out-btn-secondary" id="docBtn-contract" onclick="event.stopPropagation(); selectOutput(this.closest('.output-card'), 'contract'); saveGoogleDoc('contract', this)">Save as Google Doc</button>
+        <div class="out-hint">PDF = final copy. Saving again replaces the same file.<br>Google Doc = for editing. Every save creates a new Doc.</div>
         <div class="drive-result hidden" id="driveResult-contract"></div>
+        <div class="drive-result hidden" id="docResult-contract"></div>
       </div>
     </div>
 
@@ -1282,6 +1289,8 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
   var _urlId = parseInt(new URLSearchParams(window.location.search).get('id')) || null;
   var currentDraftId  = _urlId;
   var driveFileIds = { proposal: null, contract: null };
+  var docVersions  = { proposal: [], contract: [] };   // Google Docs saved so far, oldest first
+  var docFormatNote = { proposal: '', contract: '' };   // set when the last Doc could not get page breaks / legal numbering
   var _restoringDraft = false;
   var _viewOnly       = <?= $pageViewOnly ? 'true' : 'false' ?>;
 
@@ -1502,6 +1511,9 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
       showDriveResult('contract', json.contract.drive_url_contract);
       driveFileIds.proposal = json.contract.drive_file_id_proposal || null;
       driveFileIds.contract = json.contract.drive_file_id_contract || null;
+      docVersions.proposal  = json.contract.docs_proposal || [];
+      docVersions.contract  = json.contract.docs_contract || [];
+      showDocResult('proposal'); showDocResult('contract');
       closeDraftsPanel();
       showToast('Loaded');
     } catch(e) { showToast('Failed to load'); }
@@ -1648,8 +1660,8 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
     var el = document.getElementById('driveResult-' + outputType);
     if (!el) return;
     if (url) {
-      el.innerHTML = 'Saved to Drive — <a href="' + url + '" target="_blank" rel="noopener">open file</a>'
-        + '<span class="drive-result-note">Saving to Drive again will overwrite this same file (the URL stays the same).</span>';
+      el.innerHTML = 'PDF saved to Drive — <a href="' + escHtml(url) + '" target="_blank" rel="noopener">open file</a>'
+        + '<span class="drive-result-note">Saving the PDF again replaces this file. The link stays the same.</span>';
       el.classList.remove('hidden');
       el.classList.remove('error');
     } else {
@@ -1684,10 +1696,10 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
           body: JSON.stringify({action: 'save_drive_url', id: currentDraftId, output_type: outputType, url: data.webViewLink, file_id: data.fileId})
         }).catch(function(){});
       }
-      showToast('Saved to Drive');
+      showToast('Saved PDF to Drive');
     } catch (e) {
       if (resultEl) {
-        resultEl.textContent = 'Could not save to Drive: ' + e.message;
+        resultEl.textContent = 'Could not save the PDF to Drive: ' + e.message;
         resultEl.classList.remove('hidden');
         resultEl.classList.add('error');
       }
@@ -1695,6 +1707,83 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
     } finally {
       btn.disabled = false;
       btn.textContent = origLabel;
+    }
+  }
+
+  // "14 Dec, 3:42 pm" from the server's "2026-12-14 15:42:10" (Indian time).
+  function docStamp(t) {
+    var m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(t || ''));
+    if (!m) return '';
+    var mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1];
+    var h = +m[4];
+    return (+m[3]) + ' ' + mon + ', ' + (h % 12 || 12) + ':' + m[5] + ' ' + (h >= 12 ? 'pm' : 'am');
+  }
+
+  function showDocResult(outputType) {
+    var el  = document.getElementById('docResult-' + outputType);
+    var btn = document.getElementById('docBtn-' + outputType);
+    var list = docVersions[outputType] || [];
+    if (!el) return;
+    el.classList.remove('error');
+    if (!list.length) {
+      el.classList.add('hidden');
+      if (btn) btn.textContent = 'Save as Google Doc';
+      return;
+    }
+    var last = list[list.length - 1];
+    var html = 'Google Doc v' + last.v + ' created &mdash; <a href="' + escHtml(last.url || '#') + '" target="_blank" rel="noopener">open doc</a>'
+      + (last.at ? ' &middot; ' + escHtml(docStamp(last.at)) : '')
+      + '<span class="drive-result-note">Every save creates a new Doc, so earlier versions and any edits made in them are kept.</span>';
+    if (list.length > 1) {
+      html += '<span class="drive-result-note">Earlier: ' + list.slice(0, -1).reverse().map(function(v) {
+        return '<a href="' + escHtml(v.url || '#') + '" target="_blank" rel="noopener">v' + v.v + '</a>' + (v.at ? ' (' + escHtml(docStamp(v.at)) + ')' : '');
+      }).join(' &middot; ') + '</span>';
+    }
+    if (docFormatNote[outputType]) html += '<span class="drive-result-note">' + escHtml(docFormatNote[outputType]) + '</span>';
+    el.innerHTML = html;
+    el.classList.remove('hidden');
+    if (btn) btn.textContent = 'Save as v' + (last.v + 1) + ' (Google Doc)';
+  }
+
+  async function saveGoogleDoc(outputType, btn) {
+    syncRTE();
+    if (annexMode() === 'asis' && !document.getElementById('annexAsIs').value) { alert("You chose to use the client's Annexure A as provided, but nothing is pasted yet. Add it on the Scope of work step."); return; }
+    if (!currentDraftId) { await silentSave(); }
+    var fields = buildContractFields(outputType);
+    var params = new URLSearchParams();
+    fields.forEach(function(pair) { params.append(pair[0], pair[1]); });
+    params.append('driveFormat', 'gdoc');
+    if (currentDraftId) params.append('draftId', currentDraftId);
+
+    var resultEl = document.getElementById('docResult-' + outputType);
+    btn.disabled = true;
+    btn.textContent = 'Creating…';
+    if (resultEl) { resultEl.classList.add('hidden'); resultEl.classList.remove('error'); }
+
+    try {
+      var res = await fetch('/CVwebapp/contract_builder/save_to_drive.php', { method: 'POST', body: params });
+      var data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Upload failed');
+      docVersions[outputType] = data.versions || [];
+      docFormatNote[outputType] = '';
+      if (data.formatted === false) {
+        docFormatNote[outputType] = /not enabled/i.test(data.formatError || '')
+          ? "Page breaks and legal numbering weren't applied: the Google Docs API isn't switched on for your Google project yet, so clause numbers are plain text."
+          : "Page breaks and legal numbering weren't applied (" + (data.formatError || 'unknown reason') + ').';
+      }
+      showDocResult(outputType);
+      showToast('Created Google Doc v' + data.version);
+    } catch (e) {
+      if (resultEl) {
+        resultEl.textContent = 'Could not save the Google Doc: ' + e.message + '. Nothing was changed in Drive.';
+        resultEl.classList.remove('hidden');
+        resultEl.classList.add('error');
+      }
+      showToast('Google Doc failed');
+      var last = (docVersions[outputType] || []).slice(-1)[0];
+      btn.textContent = last ? 'Save as v' + (last.v + 1) + ' (Google Doc)' : 'Save as Google Doc';
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -1791,6 +1880,9 @@ This proposal outlines what we'd recommend, what's in scope, and what it costs. 
           showDriveResult('contract', json.contract.drive_url_contract);
           driveFileIds.proposal = json.contract.drive_file_id_proposal || null;
           driveFileIds.contract = json.contract.drive_file_id_contract || null;
+          docVersions.proposal  = json.contract.docs_proposal || [];
+          docVersions.contract  = json.contract.docs_contract || [];
+          showDocResult('proposal'); showDocResult('contract');
         } else {
           history.replaceState({}, '', window.location.pathname);
           currentDraftId = null;

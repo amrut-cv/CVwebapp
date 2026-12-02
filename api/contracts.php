@@ -74,6 +74,7 @@ if ($action === 'load') {
         "SELECT c.id, c.client_name AS name, c.status, c.data, c.updated_at, c.owner_email,
                 c.drive_url_proposal, c.drive_url_contract,
                 c.drive_file_id_proposal, c.drive_file_id_contract,
+                c.drive_docs_proposal, c.drive_docs_contract,
                 CASE WHEN c.owner_email = ? THEN 'owner' ELSE cs.permission END AS my_permission
          FROM contracts c
          LEFT JOIN contract_shares cs ON cs.contract_id = c.id AND cs.shared_with_email = ?
@@ -84,6 +85,9 @@ if ($action === 'load') {
 
     if (!$r) { http_response_code(404); echo json_encode(['error' => 'Not found']); exit; }
     $r['data'] = json_decode($r['data'], true);
+    $r['docs_proposal'] = json_decode((string)($r['drive_docs_proposal'] ?? ''), true) ?: [];
+    $r['docs_contract'] = json_decode((string)($r['drive_docs_contract'] ?? ''), true) ?: [];
+    unset($r['drive_docs_proposal'], $r['drive_docs_contract']);
     echo json_encode(['ok' => true, 'contract' => $r]);
     exit;
 }
